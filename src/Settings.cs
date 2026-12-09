@@ -402,8 +402,8 @@ namespace Stacks
     // Round color button.
     class Swatch : Control
     {
-        public Color Value;
-        public bool Selected;
+        public Color Value { get; set; }
+        public bool Selected { get; set; }
 
         public Swatch()
         {

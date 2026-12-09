@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Compile with the .NET Framework compiler built into Windows
         shell: cmd
@@ -21,7 +21,7 @@ jobs:
           /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
           /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Stacks
           path: Stacks.exe
