@@ -1,8 +1,3 @@
-// Stacks for Windows - a macOS-style "Stack" (grid popup) for any folder.
-// Pin a Stack shortcut to the taskbar; clicking it pops up a grid of the folder's contents.
-//
-// Written in C# 5 so it compiles with the csc.exe that ships with every Windows 11 install
-// (see build.bat). No installs or downloads needed.
 
 using System;
 using System.Collections.Generic;
@@ -21,147 +16,6 @@ using Microsoft.Win32;
 
 namespace Stacks
 {
-    static class Program
-    {
-        [STAThread]
-        static int Main(string[] args)
-        {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-
-            string folder = null;
-            bool byDate = false;
-            bool create = false;
-            for (int i = 0; i < args.Length; i++)
-            {
-                string a = args[i];
-                if (string.Equals(a, "--sort", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-                    byDate = string.Equals(args[++i], "date", StringComparison.OrdinalIgnoreCase);
-                else if (string.Equals(a, "--create", StringComparison.OrdinalIgnoreCase))
-                    create = true;
-                else
-                    folder = a.Trim().TrimEnd('"');
-            }
-
-            if (folder == null || create)
-            {
-                Setup.Run(folder);
-                return 0;
-            }
-
-            try { folder = Path.GetFullPath(folder); } catch { }
-            if (!Directory.Exists(folder))
-            {
-                MessageBox.Show("This Stack's folder no longer exists:\n\n" + folder, "Stacks",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return 1;
-            }
-
-            string id = Util.StackId(folder);
-            try { Native.SetCurrentProcessExplicitAppUserModelID(Util.AppId(id)); } catch { }
-
-            // Clicking the pinned icon while the popup is open closes it (toggle, like macOS).
-            if (Toggle.JustClosed(id)) return 0;
-
-            bool createdNew;
-            using (var mutex = new Mutex(true, "Local\\Stacks." + id, out createdNew))
-            {
-                if (!createdNew) return 0;
-                Application.Run(new StackForm(folder, byDate, id));
-            }
-            return 0;
-        }
-    }
-
-    // ------------------------------------------------------------------ setup / shortcut creation
-    static class Setup
-    {
-        public static void Run(string folder)
-        {
-            if (folder == null)
-            {
-                using (var dlg = new FolderBrowserDialog())
-                {
-                    dlg.Description = "Choose a folder to turn into a Stack";
-                    dlg.ShowNewFolderButton = false;
-                    string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-                    if (Directory.Exists(downloads)) dlg.SelectedPath = downloads;
-                    if (dlg.ShowDialog() != DialogResult.OK) return;
-                    folder = dlg.SelectedPath;
-                }
-            }
-            try { folder = Path.GetFullPath(folder); } catch { }
-            if (!Directory.Exists(folder))
-            {
-                MessageBox.Show("Folder not found:\n" + folder, "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            DialogResult sort = MessageBox.Show(
-                "How should this Stack be sorted?\n\n" +
-                "Yes  =  Newest first (great for Downloads)\n" +
-                "No   =  Alphabetical (folders first)",
-                "Stacks", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-            if (sort == DialogResult.Cancel) return;
-            bool byDate = sort == DialogResult.Yes;
-
-            string name = Util.DisplayName(folder).TrimEnd('\\', ':');
-            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            string lnk = Path.Combine(desktop, name + " Stack.lnk");
-
-            string iconFile; int iconIndex;
-            Util.FolderIconLocation(folder, out iconFile, out iconIndex);
-
-            string exe = Application.ExecutablePath;
-            string arguments = Util.QuoteArg(folder) + (byDate ? " --sort date" : "");
-            try
-            {
-                ShellLink.Create(lnk, exe, arguments, Path.GetDirectoryName(exe), iconFile, iconIndex,
-                    "Stack: " + folder, Util.AppId(Util.StackId(folder)));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Could not create the shortcut:\n" + ex.Message, "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
-
-            MessageBox.Show(
-                "Created \"" + name + " Stack\" on your desktop.\n\n" +
-                "To put it on the taskbar, either:\n" +
-                "  • drag the shortcut onto the taskbar, or\n" +
-                "  • right-click it → Show more options → Pin to taskbar.\n\n" +
-                "Once it's pinned you can delete the desktop shortcut.\n" +
-                "Run Stacks.exe again any time to make another Stack.",
-                "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            try { Process.Start("explorer.exe", "/select," + Util.QuoteArg(lnk)); } catch { }
-        }
-    }
-
-    // ------------------------------------------------------------------ toggle helper
-    static class Toggle
-    {
-        static string FilePath(string id) { return Path.Combine(Path.GetTempPath(), "Stacks." + id + ".closed"); }
-
-        public static bool JustClosed(string id)
-        {
-            try
-            {
-                string p = FilePath(id);
-                if (!File.Exists(p)) return false;
-                long t = long.Parse(File.ReadAllText(p));
-                File.Delete(p);
-                return (DateTime.UtcNow.Ticks - t) < TimeSpan.FromMilliseconds(700).Ticks;
-            }
-            catch { return false; }
-        }
-
-        public static void MarkClosed(string id)
-        {
-            try { File.WriteAllText(FilePath(id), DateTime.UtcNow.Ticks.ToString()); } catch { }
-        }
-    }
-
     // ------------------------------------------------------------------ data
     class StackItem
     {
@@ -212,18 +66,19 @@ namespace Stacks
     {
         enum Edge { Bottom, Top, Left, Right }
 
-        readonly string id;
-        readonly bool byDate;
+        public readonly StackConfig Config;
+        public bool ClosedByDeactivate;
         readonly Theme theme = Theme.Current();
+        readonly Color hoverColor;
         readonly Stack<string> history = new Stack<string>();
         string currentDir;
         List<StackItem> items = new List<StackItem>();
+        bool folderMissing;
         volatile int generation;
 
         // layout (pixels, DPI-scaled)
         float s = 1f;
         int pad, header, cellW, cellH, iconSize, cols = 1, scrollY;
-        const int MaxCols = 6;
 
         Font titleFont, itemFont, linkFont, linkFontHover, backFont;
         Rectangle backRect, linkRect;
@@ -243,10 +98,10 @@ namespace Stacks
         public bool SuppressClose;
         System.Windows.Forms.Timer focusTimer;
 
-        public StackForm(string folder, bool byDate, string id)
+        public StackForm(StackConfig cfg, Point anchorPoint)
         {
-            this.id = id;
-            this.byDate = byDate;
+            Config = cfg;
+            hoverColor = FolderArt.Blend(theme.Hover, cfg.Color, 0.22f);
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -255,8 +110,7 @@ namespace Stacks
             KeyPreview = true;
             DoubleBuffered = true;
             BackColor = theme.Back;
-            Text = Util.DisplayName(folder);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Text = cfg.Name;
 
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
             titleFont = new Font("Segoe UI Semibold", 10.5f);
@@ -267,11 +121,11 @@ namespace Stacks
 
             pad = S(12);
             header = S(44);
-            iconSize = S(64);
-            cellW = S(104);
+            iconSize = S(cfg.IconSize);
+            cellW = iconSize + S(40);
             cellH = S(8) + iconSize + S(6) + itemFont.Height * 2 + S(10);
 
-            anchor = Cursor.Position;
+            anchor = anchorPoint;
             Screen scr = Screen.FromPoint(anchor);
             work = scr.WorkingArea;
             Rectangle b = scr.Bounds;
@@ -281,7 +135,7 @@ namespace Stacks
             else if (work.Right < b.Right) edge = Edge.Right;
             else edge = Edge.Bottom;
 
-            Navigate(folder, false);
+            Navigate(cfg.Folder, false);
         }
 
         int S(float v) { return (int)Math.Round(v * s); }
@@ -323,7 +177,7 @@ namespace Stacks
                 // Safety net in case we never got focus: close once the user moves on to another window.
                 if (everActivated || SuppressClose || closing) return;
                 IntPtr fg = Native.GetForegroundWindow();
-                if (fg != Handle && fg != foregroundAtStart) CloseNow(false);
+                if (fg != Handle && fg != foregroundAtStart) CloseNow();
             };
             focusTimer.Start();
         }
@@ -334,16 +188,17 @@ namespace Stacks
         {
             base.OnDeactivate(e);
             if (SuppressClose || closing) return;
-            Toggle.MarkClosed(id);
-            CloseNow(false);
+            ClosedByDeactivate = true;
+            CloseNow();
         }
 
-        void CloseNow(bool mark)
+        public void CloseQuietly() { CloseNow(); }
+
+        void CloseNow()
         {
             if (closing) return;
             closing = true;
             generation++;
-            if (mark) Toggle.MarkClosed(id);
             if (focusTimer != null) focusTimer.Stop();
             Close();
         }
@@ -354,10 +209,11 @@ namespace Stacks
             if (push && currentDir != null) history.Push(currentDir);
             currentDir = dir;
             generation++;
-            items = Util.LoadItems(dir, byDate);
+            folderMissing = !Directory.Exists(dir);
+            items = Util.LoadItems(dir, Config.SortByDate);
             hot = -1;
             scrollY = 0;
-            Text = Util.DisplayName(dir);
+            Text = history.Count == 0 ? Config.Name : Util.DisplayName(dir);
             LayoutAndPosition();
             Invalidate();
             StartIconLoad(items, generation);
@@ -375,16 +231,18 @@ namespace Stacks
             int n = items.Count;
             int gap = S(8);
             int maxColsFit = Math.Max(1, (work.Width - gap * 2 - pad * 2) / cellW);
-            cols = Math.Min(Math.Min(MaxCols, maxColsFit), Math.Max(3, n));
-            cols = Math.Max(1, cols);
+            int want = Config.Columns;
+            if (Config.Shrink) want = Math.Min(want, Math.Max(Math.Min(3, want), n));
+            cols = Math.Max(1, Math.Min(want, maxColsFit));
             int rows = Math.Max(1, (n + cols - 1) / cols);
 
-            int maxH = (int)(work.Height * 0.8);
-            int maxRows = Math.Max(1, (maxH - header - pad) / cellH);
-            int visRows = Math.Min(rows, maxRows);
+            int maxH = (int)(work.Height * 0.9);
+            int maxRowsFit = Math.Max(1, (maxH - header - pad) / cellH);
+            int limit = Math.Min(Config.Rows, maxRowsFit);
+            int visRows = Config.Shrink ? Math.Min(rows, limit) : limit;
             int w = pad * 2 + cols * cellW;
             int h = header + pad + visRows * cellH;
-            if (rows > maxRows) h += cellH / 3; // peek at the next row so it's obvious you can scroll
+            if (rows > visRows && visRows < maxRowsFit) h += cellH / 3; // peek at the next row so it's obvious you can scroll
 
             int x, y;
             switch (edge)
@@ -478,6 +336,10 @@ namespace Stacks
             }
             else backRect = Rectangle.Empty;
 
+            int fs = S(22);
+            FolderArt.Draw(g, new RectangleF(x, (header - fs) / 2f, fs, fs), Config.Color);
+            x += fs + S(8);
+
             const string linkText = "Open in Explorer";
             Size ls = TextRenderer.MeasureText(linkText, linkFont);
             linkRect = new Rectangle(W - pad - ls.Width, (header - ls.Height) / 2, ls.Width, ls.Height);
@@ -496,7 +358,7 @@ namespace Stacks
             g.SetClip(grid);
             if (items.Count == 0)
             {
-                TextRenderer.DrawText(g, "This folder is empty", itemFont, grid, theme.SubText,
+                TextRenderer.DrawText(g, folderMissing ? "Folder not found:\n" + currentDir : "This folder is empty", itemFont, grid, theme.SubText,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
             var textFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak |
@@ -510,7 +372,7 @@ namespace Stacks
                 if (i == hot)
                 {
                     Rectangle hr = Rectangle.Inflate(c, -S(3), -S(2));
-                    using (var br = new SolidBrush(theme.Hover)) using (var p = RoundRect(hr, S(8))) g.FillPath(br, p);
+                    using (var br = new SolidBrush(hoverColor)) using (var p = RoundRect(hr, S(8))) g.FillPath(br, p);
                 }
 
                 Rectangle iconBox = new Rectangle(c.X + (c.Width - iconSize) / 2, c.Y + S(8), iconSize, iconSize);
@@ -627,7 +489,7 @@ namespace Stacks
         {
             switch (keyData)
             {
-                case Keys.Escape: CloseNow(false); return true;
+                case Keys.Escape: CloseNow(); return true;
                 case Keys.Back:
                 case Keys.Alt | Keys.Left: GoBack(); return true;
                 case Keys.Left: MoveHot(-1); return true;
@@ -668,13 +530,13 @@ namespace Stacks
                 MessageBox.Show(this, ex.Message, "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 SuppressClose = false;
             }
-            CloseNow(false);
+            CloseNow();
         }
 
         void OpenInExplorer(string dir)
         {
             try { Process.Start("explorer.exe", Util.QuoteArg(dir)); } catch { }
-            CloseNow(false);
+            CloseNow();
         }
 
         void StartDrag(StackItem it)
@@ -688,8 +550,8 @@ namespace Stacks
             }
             catch { }
             finally { SuppressClose = false; }
-            if (result != DragDropEffects.None) CloseNow(false);
-            else if (Native.GetForegroundWindow() != Handle) CloseNow(false);
+            if (result != DragDropEffects.None) CloseNow();
+            else if (Native.GetForegroundWindow() != Handle) CloseNow();
         }
 
         void ShowContextMenu(StackItem it, Point at)
@@ -706,7 +568,7 @@ namespace Stacks
             menu.Items.Add("Show in File Explorer", null, delegate
             {
                 try { Process.Start("explorer.exe", "/select," + Util.QuoteArg(it.Path)); } catch { }
-                CloseNow(false);
+                CloseNow();
             });
             menu.Items.Add("Copy path", null, delegate { try { Clipboard.SetText(it.Path); } catch { } });
             foreach (ToolStripItem ti in menu.Items) { ti.ForeColor = theme.Text; ti.Padding = new Padding(S(4), S(3), S(4), S(3)); }
@@ -720,7 +582,7 @@ namespace Stacks
                 {
                     t.Stop(); t.Dispose();
                     SuppressClose = false;
-                    if (!closing && Native.GetForegroundWindow() != Handle) CloseNow(false);
+                    if (!closing && Native.GetForegroundWindow() != Handle) CloseNow();
                 };
                 t.Start();
             };
@@ -764,303 +626,4 @@ namespace Stacks
         }
     }
 
-    // ------------------------------------------------------------------ helpers
-    static class Util
-    {
-        public static string StackId(string folder)
-        {
-            using (var md5 = MD5.Create())
-            {
-                byte[] h = md5.ComputeHash(Encoding.UTF8.GetBytes(folder.TrimEnd('\\').ToLowerInvariant()));
-                var sb = new StringBuilder();
-                for (int i = 0; i < 6; i++) sb.Append(h[i].ToString("x2"));
-                return sb.ToString();
-            }
-        }
-
-        public static string AppId(string id) { return "Stacks.Folder." + id; }
-
-        public static string DisplayName(string dir)
-        {
-            try
-            {
-                string n = new DirectoryInfo(dir).Name;
-                return string.IsNullOrEmpty(n) ? dir : n;
-            }
-            catch { return dir; }
-        }
-
-        // Quote a path for a command line; a trailing backslash must be doubled before the closing quote.
-        public static string QuoteArg(string p)
-        {
-            if (p.EndsWith("\\")) p += "\\";
-            return "\"" + p + "\"";
-        }
-
-        public static List<StackItem> LoadItems(string dir, bool byDate)
-        {
-            var list = new List<StackItem>();
-            FileSystemInfo[] infos;
-            try { infos = new DirectoryInfo(dir).GetFileSystemInfos(); }
-            catch { infos = new FileSystemInfo[0]; }
-
-            foreach (FileSystemInfo fi in infos)
-            {
-                FileAttributes a;
-                try { a = fi.Attributes; } catch { continue; }
-                if ((a & FileAttributes.Hidden) != 0 || (a & FileAttributes.System) != 0) continue;
-
-                var it = new StackItem();
-                it.Path = fi.FullName;
-                it.IsDir = (a & FileAttributes.Directory) != 0;
-                string name = fi.Name;
-                string ext = Path.GetExtension(name).ToLowerInvariant();
-                if (!it.IsDir && (ext == ".lnk" || ext == ".url")) name = Path.GetFileNameWithoutExtension(name);
-                it.Name = name;
-                try
-                {
-                    // Creation time = when a file arrived in this folder (e.g. when it was downloaded).
-                    DateTime c = fi.CreationTime, w = fi.LastWriteTime;
-                    it.Date = c > w ? c : w;
-                }
-                catch { it.Date = DateTime.MinValue; }
-                list.Add(it);
-            }
-
-            if (byDate) list.Sort(delegate (StackItem x, StackItem y) { return y.Date.CompareTo(x.Date); });
-            else list.Sort(delegate (StackItem x, StackItem y)
-            {
-                if (x.IsDir != y.IsDir) return x.IsDir ? -1 : 1;
-                return Native.StrCmpLogicalW(x.Name, y.Name);
-            });
-            return list;
-        }
-
-        public static void FolderIconLocation(string folder, out string file, out int index)
-        {
-            file = Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\imageres.dll");
-            index = 3; // standard folder icon
-            try
-            {
-                var info = new Native.SHFILEINFO();
-                IntPtr r = Native.SHGetFileInfo(folder, 0, ref info, (uint)Marshal.SizeOf(info), 0x1000 /* SHGFI_ICONLOCATION */);
-                if (r != IntPtr.Zero && !string.IsNullOrEmpty(info.szDisplayName))
-                {
-                    file = info.szDisplayName;
-                    index = info.iIcon;
-                }
-            }
-            catch { }
-        }
-    }
-
-    // Gets a file's icon or thumbnail (photos/videos/PDFs show previews) at a given size, with transparency.
-    static class ShellImage
-    {
-        public static Bitmap Get(string path, int size)
-        {
-            object o = null;
-            IntPtr hbm = IntPtr.Zero;
-            try
-            {
-                Guid iid = typeof(Native.IShellItemImageFactory).GUID;
-                int hr = Native.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out o);
-                if (hr != 0 || o == null) return null;
-                var f = (Native.IShellItemImageFactory)o;
-                Native.SIZE sz; sz.cx = size; sz.cy = size;
-                hr = f.GetImage(sz, 0 /* SIIGBF_RESIZETOFIT */, out hbm);
-                if (hr != 0 || hbm == IntPtr.Zero) return null;
-                return FromHBitmap(hbm);
-            }
-            catch { return null; }
-            finally
-            {
-                if (hbm != IntPtr.Zero) Native.DeleteObject(hbm);
-                if (o != null) Marshal.ReleaseComObject(o);
-            }
-        }
-
-        static Bitmap FromHBitmap(IntPtr hbm)
-        {
-            var ds = new Native.DIBSECTION();
-            int n = Native.GetObject(hbm, Marshal.SizeOf(typeof(Native.DIBSECTION)), ref ds);
-            if (n == 0 || ds.dsBm.bmBits == IntPtr.Zero || ds.dsBm.bmBitsPixel != 32)
-                return Image.FromHbitmap(hbm);
-
-            int w = ds.dsBm.bmWidth, h = ds.dsBm.bmHeight, stride = ds.dsBm.bmWidthBytes;
-            bool bottomUp = ds.dsBmih.biHeight > 0;
-            byte[] px = new byte[stride * h];
-            Marshal.Copy(ds.dsBm.bmBits, px, 0, px.Length);
-
-            bool anyAlpha = false;
-            for (int i = 3; i < px.Length; i += 4) if (px[i] != 0) { anyAlpha = true; break; }
-            if (!anyAlpha) for (int i = 3; i < px.Length; i += 4) px[i] = 255;
-
-            var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
-            BitmapData bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
-            try
-            {
-                for (int y = 0; y < h; y++)
-                {
-                    int src = (bottomUp ? (h - 1 - y) : y) * stride;
-                    Marshal.Copy(px, src, new IntPtr(bd.Scan0.ToInt64() + (long)y * bd.Stride), w * 4);
-                }
-            }
-            finally { bmp.UnlockBits(bd); }
-            return bmp;
-        }
-    }
-
-    // Creates a .lnk with its own AppUserModelID so several Stacks can be pinned side by side.
-    static class ShellLink
-    {
-        public static void Create(string lnkPath, string target, string args, string workDir,
-                                  string iconFile, int iconIndex, string description, string appId)
-        {
-            var link = (Native.IShellLinkW)new Native.CShellLink();
-            try
-            {
-                link.SetPath(target);
-                link.SetArguments(args);
-                link.SetWorkingDirectory(workDir);
-                link.SetIconLocation(iconFile, iconIndex);
-                link.SetDescription(description);
-
-                var store = (Native.IPropertyStore)link;
-                var key = new Native.PROPERTYKEY();
-                key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); // PKEY_AppUserModel_ID
-                key.pid = 5;
-                var pv = new Native.PROPVARIANT();
-                pv.vt = 31; // VT_LPWSTR
-                pv.p = Marshal.StringToCoTaskMemUni(appId);
-                try { store.SetValue(ref key, ref pv); store.Commit(); }
-                finally { Marshal.FreeCoTaskMem(pv.p); }
-
-                ((IPersistFile)link).Save(lnkPath, true);
-            }
-            finally { Marshal.ReleaseComObject(link); }
-        }
-    }
-
-    static class Native
-    {
-        [DllImport("shell32.dll", SetLastError = true)]
-        public static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appId);
-
-        [DllImport("dwmapi.dll")]
-        public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
-        public static extern int StrCmpLogicalW(string a, string b);
-
-        [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr h);
-
-        [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
-        public static extern int GetObject(IntPtr h, int c, ref DIBSECTION pv);
-
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        public static extern int SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid,
-            [MarshalAs(UnmanagedType.Interface)] out object ppv);
-
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        public static extern IntPtr SHGetFileInfo(string path, uint attrs, ref SHFILEINFO psfi, uint cb, uint flags);
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct SHFILEINFO
-        {
-            public IntPtr hIcon;
-            public int iIcon;
-            public uint dwAttributes;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct SIZE { public int cx; public int cy; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct BITMAP
-        {
-            public int bmType, bmWidth, bmHeight, bmWidthBytes;
-            public ushort bmPlanes, bmBitsPixel;
-            public IntPtr bmBits;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct BITMAPINFOHEADER
-        {
-            public uint biSize;
-            public int biWidth, biHeight;
-            public ushort biPlanes, biBitCount;
-            public uint biCompression, biSizeImage;
-            public int biXPelsPerMeter, biYPelsPerMeter;
-            public uint biClrUsed, biClrImportant;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct DIBSECTION
-        {
-            public BITMAP dsBm;
-            public BITMAPINFOHEADER dsBmih;
-            public uint dsBitfields0, dsBitfields1, dsBitfields2;
-            public IntPtr dshSection;
-            public uint dsOffset;
-        }
-
-        [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        public interface IShellItemImageFactory
-        {
-            [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr phbm);
-        }
-
-        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
-        public class CShellLink { }
-
-        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        public interface IShellLinkW
-        {
-            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
-            void GetIDList(out IntPtr ppidl);
-            void SetIDList(IntPtr pidl);
-            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cch);
-            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cch);
-            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
-            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cch);
-            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
-            void GetHotkey(out short pwHotkey);
-            void SetHotkey(short wHotkey);
-            void GetShowCmd(out int piShowCmd);
-            void SetShowCmd(int iShowCmd);
-            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cch, out int piIcon);
-            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
-            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
-            void Resolve(IntPtr hwnd, uint fFlags);
-            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct PROPERTYKEY { public Guid fmtid; public uint pid; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct PROPVARIANT
-        {
-            public ushort vt, r1, r2, r3;
-            public IntPtr p;
-            public IntPtr p2;
-        }
-
-        [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        public interface IPropertyStore
-        {
-            void GetCount(out uint cProps);
-            void GetAt(uint iProp, out PROPERTYKEY pkey);
-            void GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
-            void SetValue(ref PROPERTYKEY key, ref PROPVARIANT pv);
-            void Commit();
-        }
-    }
 }

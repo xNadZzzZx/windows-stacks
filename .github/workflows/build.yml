@@ -19,7 +19,7 @@ jobs:
         run: >
           "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+
           /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
-          /r:System.Windows.Forms.dll /r:System.Drawing.dll Stacks.cs
+          /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
 
       - uses: actions/upload-artifact@v4
         with:
@@ -31,6 +31,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v1.0.${{ github.run_number }}"
+          $tag = "v2.0.${{ github.run_number }}"
           $notes = "Download **Stacks.exe**, put it somewhere permanent (e.g. C:\Tools\Stacks), and double-click it to create your first Stack. See the README for details."
           gh release create $tag Stacks.exe --title "Stacks $tag" --notes $notes --latest

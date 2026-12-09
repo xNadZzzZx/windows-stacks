@@ -9,12 +9,12 @@ if not exist "%CSC%" (
   exit /b 1
 )
 echo Building Stacks.exe ...
-"%CSC%" /nologo /target:winexe /platform:anycpu /optimize+ /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll Stacks.cs
+"%CSC%" /nologo /target:winexe /platform:anycpu /optimize+ /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
 if errorlevel 1 (
   echo.
   echo Build failed - see the errors above.
   pause
   exit /b 1
 )
-echo Done! Starting Stacks setup...
+echo Done! Starting Stacks...
 start "" "%~dp0Stacks.exe"

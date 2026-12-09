@@ -1,32 +1,45 @@
 # Stacks for Windows
 
-macOS-style folder **Stacks** for the Windows 11 taskbar. Pin a folder, click it, and a grid of its contents pops up right above the taskbar — no File Explorer window.
+macOS-style folder **Stacks** for the Windows 11 taskbar. Pin a folder, click it, and a grid of its contents pops up right above the taskbar, with no File Explorer window.
+
+Stacks runs quietly in the **hidden icons (^) next to the clock**, where you manage all your Stacks.
 
 ## Install
 
-1. Go to **[Releases](../../releases/latest)** and download `Stacks.exe`.
-2. Put it somewhere permanent, e.g. `C:\Tools\Stacks\Stacks.exe` (your taskbar shortcuts will point here, so don't move it later).
-3. Double-click it. Windows may show *"Windows protected your PC"* because the app isn't code-signed — click **More info → Run anyway**.
-4. Pick a folder (e.g. Downloads) and a sort order. A **"Downloads Stack"** shortcut appears on your desktop.
-5. Drag that shortcut onto the taskbar (or right-click → *Show more options* → *Pin to taskbar*), then delete the desktop copy.
+1. Go to **[Releases](../../releases/latest)** and download `Stacks.exe` (about 60 KB).
+2. Put it somewhere permanent, e.g. `C:\Tools\Stacks\Stacks.exe`. Your taskbar shortcuts point here, so don't move it later.
+3. Double-click it. Windows may show *"Windows protected your PC"* because the app isn't code-signed. Click **More info → Run anyway**.
+4. In Settings, click **Add Stack…** and pick a folder (e.g. Downloads). A shortcut for it appears on your desktop.
+5. Drag that shortcut onto the taskbar, then delete the desktop copy.
 
-Run `Stacks.exe` again any time to make another Stack — each one pins as its own taskbar icon.
+## Per-Stack settings
+
+Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack has its own:
+
+| Setting | What it does |
+|---|---|
+| **Name** | Title shown at the top of the popup |
+| **Sort** | Alphabetical (folders first) or newest first |
+| **Color** | Folder color, used for the taskbar icon, the tray menu and the popup |
+| **Width** | How many columns wide the popup is |
+| **Height** | How many rows tall before it scrolls |
+| **Shrink** | Make the popup smaller when the folder only has a few items |
+| **Icon size** | Small, medium or large icons in the grid |
+
+Changes apply right away. Color changes also update the icon of the pinned taskbar shortcut.
 
 ## Using it
 
-- **Click** the pinned icon to open the grid; click it again, press **Esc**, or click elsewhere to close.
+- **Click** a pinned Stack to open the grid. Click it again, press **Esc**, or click elsewhere to close it.
 - **Click a file** to open it. **Click a subfolder** to browse into it (◀ arrow, Backspace, or mouse back button to go back). **Ctrl+click** opens a folder in File Explorer.
 - **Drag** items out into other apps, emails or folders.
 - **Right-click** an item: Open, Show in File Explorer, Copy path.
-- **Arrow keys + Enter** work, and **Win+&lt;number&gt;** opens the Stack at that taskbar position.
+- **Arrow keys + Enter** work. **Win+&lt;number&gt;** opens the Stack at that taskbar position.
+- The **tray icon** lists all your Stacks, so you can open them from there too.
 - Photos, videos and PDFs show thumbnails. Follows light/dark mode, with Windows 11 rounded corners.
 
-## Tweaks
-
-- **Change a Stack's icon:** right-click the pinned icon → right-click the Stack's name → Properties → Change Icon.
-- **Change sorting:** in the same Properties window, add or remove ` --sort date` at the end of *Target*.
-- **Command line:** `Stacks.exe "C:\Some\Folder" [--sort date]` · `Stacks.exe --create "C:\Some\Folder"`
+Settings are stored in `%AppData%\Stacks\config.ini`. "Start Stacks with Windows" can be turned off in Settings.
 
 ## Build it yourself
 
-No SDK needed — Windows already includes the compiler. Clone the repo and double-click `build.bat`, which produces `Stacks.exe`. Every push to `main` is also built automatically by GitHub Actions and published as a release.
+No SDK needed, because Windows already includes the compiler. Clone the repo and double-click `build.bat`. Every push to `main` is also built by GitHub Actions and published as a release.
