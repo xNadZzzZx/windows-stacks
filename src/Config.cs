@@ -18,6 +18,8 @@ namespace Stacks
         public bool Shrink = true;   // shrink the popup when there are only a few items
         public int IconSize = 64;    // 48 / 64 / 96
         public string IconFile;      // generated colored folder .ico used by the shortcuts
+        public string Emblem = "";   // symbol drawn on the folder (see FolderArt.Emblems)
+        public string CustomImage;   // the user's own icon, saved as a PNG in the icons folder
 
         public string AppId { get { return "Stacks.Stack." + Id; } }
         public override string ToString() { return Name; }
@@ -73,6 +75,8 @@ namespace Stacks
                     case "shrink": cur.Shrink = v != "0"; break;
                     case "iconsize": cur.IconSize = Clamp(ParseInt(v, 64), 32, 128); break;
                     case "iconfile": cur.IconFile = v; break;
+                    case "emblem": cur.Emblem = v; break;
+                    case "customimage": cur.CustomImage = v; break;
                 }
             }
             Stacks.RemoveAll(delegate (StackConfig c) { return string.IsNullOrEmpty(c.Id) || string.IsNullOrEmpty(c.Folder); });
@@ -101,6 +105,8 @@ namespace Stacks
                     sb.AppendLine("shrink=" + (c.Shrink ? "1" : "0"));
                     sb.AppendLine("iconsize=" + c.IconSize);
                     if (!string.IsNullOrEmpty(c.IconFile)) sb.AppendLine("iconfile=" + c.IconFile);
+                    if (!string.IsNullOrEmpty(c.Emblem)) sb.AppendLine("emblem=" + c.Emblem);
+                    if (!string.IsNullOrEmpty(c.CustomImage)) sb.AppendLine("customimage=" + c.CustomImage);
                 }
                 string tmp = FilePath + ".tmp";
                 File.WriteAllText(tmp, sb.ToString(), Encoding.UTF8);
@@ -132,6 +138,7 @@ namespace Stacks
             c.Name = Util.DisplayName(folder);
             c.Color = FolderArt.Palette[Stacks.Count % FolderArt.Palette.Length];
             c.SortByDate = string.Equals(c.Name, "Downloads", StringComparison.OrdinalIgnoreCase);
+            c.Emblem = FolderArt.GuessEmblem(c.Name);
             Stacks.Add(c);
             return c;
         }

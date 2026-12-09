@@ -337,7 +337,7 @@ namespace Stacks
             else backRect = Rectangle.Empty;
 
             int fs = S(22);
-            FolderArt.Draw(g, new RectangleF(x, (header - fs) / 2f, fs, fs), Config.Color);
+            StackArt.Draw(g, new RectangleF(x, (header - fs) / 2f, fs, fs), Config);
             x += fs + S(8);
 
             const string linkText = "Open in Explorer";

@@ -207,6 +207,35 @@ namespace Stacks
             finally { Marshal.ReleaseComObject(link); }
         }
 
+        public static string ReadPath(string lnkPath)
+        {
+            var link = (Native.IShellLinkW)new Native.CShellLink();
+            try
+            {
+                ((IPersistFile)link).Load(lnkPath, 0);
+                var sb = new StringBuilder(1024);
+                link.GetPath(sb, sb.Capacity, IntPtr.Zero, 0x4 /* SLGP_RAWPATH */);
+                return Environment.ExpandEnvironmentVariables(sb.ToString());
+            }
+            catch { return null; }
+            finally { Marshal.ReleaseComObject(link); }
+        }
+
+        public static void SetTarget(string lnkPath, string exe, string workDir)
+        {
+            var link = (Native.IShellLinkW)new Native.CShellLink();
+            try
+            {
+                var pf = (IPersistFile)link;
+                pf.Load(lnkPath, 2);
+                link.SetPath(exe);
+                link.SetWorkingDirectory(workDir);
+                pf.Save(lnkPath, true);
+            }
+            catch { }
+            finally { Marshal.ReleaseComObject(link); }
+        }
+
         public static void SetIcon(string lnkPath, string iconFile, int index)
         {
             var link = (Native.IShellLinkW)new Native.CShellLink();

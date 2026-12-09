@@ -11,26 +11,38 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      VERSION: 2.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Stamp version number
+        shell: pwsh
+        run: |
+          $v = $env:VERSION
+          (Get-Content src/Version.cs -Raw) `
+            -replace '2\.1\.0\.0', "$v.0" `
+            -replace '2\.1\.0-dev', $v |
+            Set-Content src/Version.cs -Encoding utf8
+          Select-String -Path src/Version.cs -Pattern 'Version'
 
       - name: Compile with the .NET Framework compiler built into Windows
         shell: cmd
         run: >
           "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+
-          /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
+          /out:Stacks-v%VERSION%.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
           /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
 
       - uses: actions/upload-artifact@v5
         with:
-          name: Stacks
-          path: Stacks.exe
+          name: Stacks-v${{ env.VERSION }}
+          path: Stacks-v${{ env.VERSION }}.exe
 
       - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v2.0.${{ github.run_number }}"
-          $notes = "Download **Stacks.exe**, put it somewhere permanent (e.g. C:\Tools\Stacks), and double-click it to create your first Stack. See the README for details."
-          gh release create $tag Stacks.exe --title "Stacks $tag" --notes $notes --latest
+          $tag = "v$env:VERSION"
+          $notes = "Download **Stacks-$tag.exe** and put it somewhere permanent (e.g. C:\Tools\Stacks).`n`nUpdating? Exit the old Stacks from its tray icon, put the new file in the same folder, run it once, then delete the old exe. Your Stacks, settings and pinned shortcuts carry over."
+          gh release create $tag "Stacks-$tag.exe" --title "Stacks $tag" --notes $notes --latest

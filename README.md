@@ -6,10 +6,15 @@ Stacks runs quietly in the **hidden icons (^) next to the clock**, where you man
 
 ## Install
 
-1. Go to **[Releases](../../releases/latest)** and download `Stacks.exe` (about 60 KB).
-2. Put it somewhere permanent, e.g. `C:\Tools\Stacks\Stacks.exe`. Your taskbar shortcuts point here, so don't move it later.
+1. Go to **[Releases](../../releases/latest)** and download `Stacks-v2.1.x.exe` (about 100 KB). The version number is in the file name, the Settings title bar and the tray menu.
+2. Put it somewhere permanent, e.g. `C:\Tools\Stacks\`.
 3. Double-click it. Windows may show *"Windows protected your PC"* because the app isn't code-signed. Click **More info → Run anyway**.
-4. In Settings, click **Add Stack…** and pick a folder (e.g. Downloads). A shortcut for it appears on your desktop.
+4. Add a folder in any of these ways:
+   - In Settings, click **Add Stack…**
+   - **Drag folders** onto the Settings window (or onto the exe)
+   - **Right-click a folder** in File Explorer → *Show more options* → **Make a Stack**
+
+   A shortcut for the new Stack appears on your desktop.
 5. Drag that shortcut onto the taskbar, then delete the desktop copy.
 
 ## Per-Stack settings
@@ -20,13 +25,18 @@ Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack 
 |---|---|
 | **Name** | Title shown at the top of the popup |
 | **Sort** | Alphabetical (folders first) or newest first |
-| **Color** | Folder color, used for the taskbar icon, the tray menu and the popup |
+| **Color** | 10 preset colors, any color from the color picker, or type a color code like `#3B82F6` |
+| **Icon** | A symbol on the folder (Downloads, Documents, Pictures, Music, Videos, Code, Work, Games, Cloud, Home, Star, Heart), or **your own icon** (.ico, .png, .jpg or an .exe's icon) |
 | **Width** | How many columns wide the popup is |
 | **Height** | How many rows tall before it scrolls |
 | **Shrink** | Make the popup smaller when the folder only has a few items |
 | **Icon size** | Small, medium or large icons in the grid |
 
-Changes apply right away. Color changes also update the icon of the pinned taskbar shortcut.
+Changes apply right away. Color and icon changes also update the pinned taskbar icon.
+
+## Updating
+
+Exit Stacks from its tray icon, put the new exe in the same folder, run it once, and delete the old one. Your Stacks, settings and pinned shortcuts carry over, because the new version re-points existing shortcuts at itself.
 
 ## Using it
 

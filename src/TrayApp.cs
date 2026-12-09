@@ -26,8 +26,14 @@ namespace Stacks
             Instance = this;
             bool firstRun = !File.Exists(Config.FilePath);
             Config.Load();
-            if (firstRun) Startup.Enabled = true;
-            else if (Startup.Enabled) Startup.Enabled = true; // refresh path in case the exe moved
+            if (firstRun) { Startup.Enabled = true; ExplorerMenu.Enabled = true; }
+            else
+            {
+                // refresh paths in case the exe was moved or replaced by a newer download
+                if (Startup.Enabled) Startup.Enabled = true;
+                if (ExplorerMenu.Enabled) ExplorerMenu.Enabled = true;
+            }
+            try { Shortcuts.RepairTargets(); } catch { }
 
             invoker = new Control();
             invoker.CreateControl();
@@ -38,7 +44,7 @@ namespace Stacks
 
             tray = new NotifyIcon();
             tray.Icon = AppIcon.Small();
-            tray.Text = "Stacks";
+            tray.Text = "Stacks " + AppInfo.Version;
             var menu = new ContextMenuStrip();
             menu.Opening += delegate (object s, System.ComponentModel.CancelEventArgs e)
             {
@@ -78,14 +84,10 @@ namespace Stacks
                     if (p.Length > 2)
                     {
                         StackConfig c = Config.FindByFolder(p[2]);
-                        if (c == null)
-                        {
-                            if (!Directory.Exists(p[2])) { MessageBox.Show("Folder not found:\n" + p[2], "Stacks"); return; }
-                            c = Config.Add(p[2]);
-                            c.SortByDate = p[1] == "1";
-                            Config.Save();
-                        }
-                        ShowStack(c.Id);
+                        if (c != null) { ShowStack(c.Id); break; }
+                        // A folder dropped onto Stacks.exe: add it as a new Stack.
+                        OpenSettings();
+                        settings.AddStack(p[2]);
                     }
                     break;
                 case "add":
@@ -146,6 +148,10 @@ namespace Stacks
             foreach (ToolStripItem old in m.Items) if (old.Image != null) old.Image.Dispose();
             m.Items.Clear();
             int sz = (int)(16 * AppIcon.Scale);
+            var title = new ToolStripMenuItem("Stacks  " + AppInfo.Version);
+            title.Enabled = false;
+            m.Items.Add(title);
+            m.Items.Add(new ToolStripSeparator());
             if (Config.Stacks.Count == 0)
             {
                 var none = new ToolStripMenuItem("No Stacks yet");
@@ -155,7 +161,7 @@ namespace Stacks
             foreach (StackConfig c in Config.Stacks)
             {
                 string id = c.Id;
-                var item = new ToolStripMenuItem(c.Name, FolderArt.Bitmap(sz, c.Color));
+                var item = new ToolStripMenuItem(c.Name, StackArt.Bitmap(sz, c));
                 item.Click += delegate { ShowStack(id); };
                 m.Items.Add(item);
             }
@@ -268,6 +274,40 @@ namespace Stacks
                         if (value) k.SetValue(Name, "\"" + Application.ExecutablePath + "\" --tray");
                         else k.DeleteValue(Name, false);
                     }
+                }
+                catch { }
+            }
+        }
+    }
+
+    // "Make a Stack" in File Explorer's right-click menu for folders (per-user, no admin needed).
+    static class ExplorerMenu
+    {
+        const string Key = @"Software\Classes\Directory\shell\MakeStack";
+
+        public static bool Enabled
+        {
+            get
+            {
+                try { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k != null; }
+                catch { return false; }
+            }
+            set
+            {
+                try
+                {
+                    if (value)
+                    {
+                        string exe = Application.ExecutablePath;
+                        using (var k = Registry.CurrentUser.CreateSubKey(Key))
+                        {
+                            k.SetValue("", "Make a Stack");
+                            k.SetValue("Icon", "\"" + exe + "\",0");
+                        }
+                        using (var k = Registry.CurrentUser.CreateSubKey(Key + @"\command"))
+                            k.SetValue("", "\"" + exe + "\" --create \"%1\"");
+                    }
+                    else Registry.CurrentUser.DeleteSubKeyTree(Key, false);
                 }
                 catch { }
             }

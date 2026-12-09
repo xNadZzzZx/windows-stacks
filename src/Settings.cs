@@ -12,12 +12,13 @@ namespace Stacks
         readonly float s;
         readonly ListBox list;
         readonly Button addBtn, removeBtn, browseBtn, customColorBtn, previewBtn, desktopBtn, closeBtn;
-        readonly TextBox nameBox, folderBox;
+        readonly TextBox nameBox, folderBox, hexBox;
         readonly RadioButton sortName, sortDate;
         readonly Swatch[] swatches;
         readonly NumericUpDown colsBox, rowsBox;
-        readonly CheckBox shrinkBox, startupBox;
-        readonly ComboBox iconSizeBox;
+        readonly CheckBox shrinkBox, startupBox, menuBox;
+        readonly ComboBox iconSizeBox, emblemBox;
+        readonly Button ownIconBtn, folderIconBtn;
         readonly FolderPreview preview;
         readonly Label hintLabel, emptyLabel;
         readonly Panel editor;
@@ -31,21 +32,20 @@ namespace Stacks
         public SettingsForm()
         {
             SuspendLayout();
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None; // we scale every position ourselves (see R/D below)
             Font = SystemFonts.MessageBoxFont;
-            Text = "Stacks Settings";
+            Text = "Stacks Settings  \u00b7  version " + AppInfo.Version;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(700, 478);
-            Icon = AppIcon.Large();
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
+            ClientSize = new Size(D(700), D(540));
+            Icon = AppIcon.Large();
             smallFont = new Font(Font.FontFamily, 8f);
 
             // ---- left: list of Stacks
             list = new ListBox();
-            list.Bounds = new Rectangle(12, 12, 232, 382);
+            list.Bounds = R(12, 12, 232, 390);
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.ItemHeight = (int)(46 * s);
             list.IntegralHeight = false;
@@ -53,27 +53,33 @@ namespace Stacks
             list.SelectedIndexChanged += delegate { LoadSelected(); };
             Controls.Add(list);
 
-            addBtn = MakeButton(this, "Add Stack…", 12, 402, 112, 30);
+            addBtn = MakeButton(this, "Add Stack…", 12, 410, 112, 30);
             addBtn.Click += delegate { AddStack(null); };
-            removeBtn = MakeButton(this, "Remove", 132, 402, 112, 30);
+            removeBtn = MakeButton(this, "Remove", 132, 410, 112, 30);
             removeBtn.Click += delegate { RemoveCurrent(); };
+            var dropHint = new Label();
+            dropHint.Text = "Tip: you can also drag folders onto this window, or right-click a folder in File Explorer \u2192 Make a Stack.";
+            dropHint.Font = smallFont;
+            dropHint.ForeColor = SystemColors.GrayText;
+            dropHint.Bounds = R(12, 444, 236, 32);
+            Controls.Add(dropHint);
 
             // ---- right: editor for the selected Stack
             editor = new Panel();
-            editor.Bounds = new Rectangle(258, 8, 434, 426);
+            editor.Bounds = R(258, 8, 434, 460);
             Controls.Add(editor);
 
             emptyLabel = new Label();
-            emptyLabel.Text = "No Stacks yet.\n\nClick \"Add Stack…\" and choose a folder\n(Downloads is a great first one).";
+            emptyLabel.Text = "No Stacks yet.\n\nClick \"Add Stack…\" or drag a folder here\n(Downloads is a great first one).";
             emptyLabel.TextAlign = ContentAlignment.MiddleCenter;
-            emptyLabel.Bounds = new Rectangle(258, 8, 434, 426);
+            emptyLabel.Bounds = R(258, 8, 434, 460);
             emptyLabel.ForeColor = SystemColors.GrayText;
             Controls.Add(emptyLabel);
 
             int L = 96; // left edge of the input column
             MakeLabel(editor, "Name", 0, 7);
             nameBox = new TextBox();
-            nameBox.Bounds = new Rectangle(L, 4, 222, 24);
+            nameBox.Bounds = R(L, 4, 222, 24);
             nameBox.TextChanged += delegate
             {
                 if (loading || Current == null || nameBox.Text.Trim().Length == 0) return;
@@ -84,23 +90,23 @@ namespace Stacks
 
             MakeLabel(editor, "Folder", 0, 39);
             folderBox = new TextBox();
-            folderBox.Bounds = new Rectangle(L, 36, 222, 24);
+            folderBox.Bounds = R(L, 36, 222, 24);
             folderBox.ReadOnly = true;
             editor.Controls.Add(folderBox);
             browseBtn = MakeButton(editor, "Change folder…", L, 64, 120, 26);
             browseBtn.Click += delegate { ChangeFolder(); };
 
             preview = new FolderPreview();
-            preview.Bounds = new Rectangle(334, 0, 96, 96);
+            preview.Bounds = R(334, 0, 96, 96);
             editor.Controls.Add(preview);
 
             MakeLabel(editor, "Sort", 0, 106);
             sortName = new RadioButton();
             sortName.Text = "Alphabetical (folders first)";
-            sortName.Bounds = new Rectangle(L, 103, 320, 22);
+            sortName.Bounds = R(L, 103, 320, 22);
             sortDate = new RadioButton();
             sortDate.Text = "Newest first";
-            sortDate.Bounds = new Rectangle(L, 126, 320, 22);
+            sortDate.Bounds = R(L, 126, 320, 22);
             EventHandler sortChanged = delegate
             {
                 if (loading || Current == null) return;
@@ -118,7 +124,7 @@ namespace Stacks
             {
                 var sw = new Swatch();
                 sw.Value = FolderArt.Palette[i];
-                sw.Bounds = new Rectangle(L + i * 30, 158, 26, 26);
+                sw.Bounds = R(L + i * 30, 158, 26, 26);
                 sw.Click += delegate (object o, EventArgs e) { SetColor(((Swatch)o).Value); };
                 swatches[i] = sw;
                 editor.Controls.Add(sw);
@@ -135,26 +141,68 @@ namespace Stacks
                 }
             };
 
-            MakeLabel(editor, "Width", 0, 235);
-            colsBox = MakeNumber(editor, L, 232, 1, 12);
-            MakeLabel(editor, "columns", L + 66, 235);
-            MakeLabel(editor, "Height", 0, 267);
-            rowsBox = MakeNumber(editor, L, 264, 1, 10);
-            MakeLabel(editor, "rows before it scrolls", L + 66, 267);
+            hexBox = new TextBox();
+            hexBox.Bounds = R(L + 128, 191, 86, 24);
+            hexBox.CharacterCasing = CharacterCasing.Upper;
+            hexBox.MaxLength = 7;
+            hexBox.KeyDown += delegate (object o, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter) { ApplyHex(); e.SuppressKeyPress = true; }
+            };
+            hexBox.Leave += delegate { ApplyHex(); };
+            editor.Controls.Add(hexBox);
+            MakeLabel(editor, "color code", L + 220, 194);
+
+            MakeLabel(editor, "Icon", 0, 229);
+            emblemBox = new ComboBox();
+            emblemBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            emblemBox.DrawMode = DrawMode.OwnerDrawFixed;
+            emblemBox.ItemHeight = D(22);
+            emblemBox.MaxDropDownItems = 14;
+            foreach (string[] em in FolderArt.Emblems) emblemBox.Items.Add(em[1]);
+            emblemBox.Bounds = R(L, 225, 120, 26);
+            emblemBox.DrawItem += DrawEmblemItem;
+            emblemBox.SelectedIndexChanged += delegate
+            {
+                if (loading || Current == null || emblemBox.SelectedIndex < 0) return;
+                Current.Emblem = FolderArt.Emblems[emblemBox.SelectedIndex][0];
+                ClearCustomImage(Current);
+                preview.Invalidate();
+                Changed(true);
+            };
+            editor.Controls.Add(emblemBox);
+            ownIconBtn = MakeButton(editor, "Use my own icon…", L + 128, 224, 124, 28);
+            ownIconBtn.Click += delegate { ChooseOwnIcon(); };
+            folderIconBtn = MakeButton(editor, "Reset", L + 258, 224, 70, 28);
+            folderIconBtn.Click += delegate
+            {
+                if (Current == null) return;
+                ClearCustomImage(Current);
+                preview.Invalidate();
+                LoadSelected();
+                Changed(true);
+            };
+
+            MakeLabel(editor, "Width", 0, 269);
+            colsBox = MakeNumber(editor, L, 266, 1, 12);
+            MakeLabel(editor, "columns", L + 66, 269);
+            MakeLabel(editor, "Height", 0, 301);
+            rowsBox = MakeNumber(editor, L, 298, 1, 10);
+            MakeLabel(editor, "rows before it scrolls", L + 66, 301);
             colsBox.ValueChanged += delegate { if (!loading && Current != null) { Current.Columns = (int)colsBox.Value; Changed(false); } };
             rowsBox.ValueChanged += delegate { if (!loading && Current != null) { Current.Rows = (int)rowsBox.Value; Changed(false); } };
 
             shrinkBox = new CheckBox();
             shrinkBox.Text = "Shrink the popup when the folder has only a few items";
-            shrinkBox.Bounds = new Rectangle(L, 293, 336, 22);
+            shrinkBox.Bounds = R(L, 327, 336, 22);
             shrinkBox.CheckedChanged += delegate { if (!loading && Current != null) { Current.Shrink = shrinkBox.Checked; Changed(false); } };
             editor.Controls.Add(shrinkBox);
 
-            MakeLabel(editor, "Icon size", 0, 327);
+            MakeLabel(editor, "Icon size", 0, 361);
             iconSizeBox = new ComboBox();
             iconSizeBox.DropDownStyle = ComboBoxStyle.DropDownList;
             iconSizeBox.Items.AddRange(new object[] { "Small", "Medium", "Large" });
-            iconSizeBox.Bounds = new Rectangle(L, 323, 120, 24);
+            iconSizeBox.Bounds = R(L, 357, 120, 24);
             iconSizeBox.SelectedIndexChanged += delegate
             {
                 if (loading || Current == null || iconSizeBox.SelectedIndex < 0) return;
@@ -163,13 +211,13 @@ namespace Stacks
             };
             editor.Controls.Add(iconSizeBox);
 
-            previewBtn = MakeButton(editor, "Preview popup", L, 362, 124, 30);
+            previewBtn = MakeButton(editor, "Preview popup", L, 396, 124, 30);
             previewBtn.Click += delegate { if (Current != null) TrayApp.Instance.ShowStack(Current.Id); };
-            desktopBtn = MakeButton(editor, "Add shortcut to desktop", L + 132, 362, 176, 30);
+            desktopBtn = MakeButton(editor, "Add shortcut to desktop", L + 132, 396, 176, 30);
             desktopBtn.Click += delegate { MakeDesktopShortcut(Current); };
 
             hintLabel = new Label();
-            hintLabel.Bounds = new Rectangle(L, 398, 336, 28);
+            hintLabel.Bounds = R(L, 432, 336, 28);
             hintLabel.Font = smallFont;
             hintLabel.ForeColor = SystemColors.GrayText;
             hintLabel.Text = "Tip: drag the desktop shortcut onto the taskbar to pin this Stack.";
@@ -178,14 +226,31 @@ namespace Stacks
             // ---- bottom
             startupBox = new CheckBox();
             startupBox.Text = "Start Stacks with Windows (it lives in the hidden icons by the clock)";
-            startupBox.Bounds = new Rectangle(12, 446, 470, 22);
+            startupBox.Bounds = R(12, 486, 560, 22);
             startupBox.Checked = Startup.Enabled;
             startupBox.CheckedChanged += delegate { Startup.Enabled = startupBox.Checked; };
             Controls.Add(startupBox);
 
-            closeBtn = MakeButton(this, "Close", 598, 442, 90, 30);
+            menuBox = new CheckBox();
+            menuBox.Text = "Show \"Make a Stack\" when right-clicking a folder in File Explorer";
+            menuBox.Bounds = R(12, 510, 560, 22);
+            menuBox.Checked = ExplorerMenu.Enabled;
+            menuBox.CheckedChanged += delegate { ExplorerMenu.Enabled = menuBox.Checked; };
+            Controls.Add(menuBox);
+
+            closeBtn = MakeButton(this, "Close", 598, 496, 90, 30);
             closeBtn.Click += delegate { Close(); };
             CancelButton = closeBtn;
+
+            EnableDrop(this);
+
+            // keep the whole window on screen
+            Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            if (Width > wa.Width || Height > wa.Height)
+            {
+                AutoScroll = true;
+                Size = new Size(Math.Min(Width, wa.Width), Math.Min(Height, wa.Height));
+            }
 
             ResumeLayout(false);
             PerformLayout();
@@ -194,30 +259,70 @@ namespace Stacks
         }
 
         // ---------------------------------------------------------- helpers to build the UI
-        static Button MakeButton(Control parent, string text, int x, int y, int w, int h)
+        int D(int v) { return (int)Math.Round(v * s); }
+        Rectangle R(int x, int y, int w, int h) { return new Rectangle(D(x), D(y), D(w), D(h)); }
+
+        // ---------------------------------------------------------- drag & drop folders to add Stacks
+        void EnableDrop(Control c)
+        {
+            c.AllowDrop = true;
+            c.DragEnter += OnDragEnter;
+            c.DragOver += OnDragEnter;
+            c.DragDrop += OnDragDrop;
+            foreach (Control child in c.Controls)
+                if (!(child is TextBox) && !(child is NumericUpDown) && !(child is ComboBox)) EnableDrop(child);
+        }
+
+        static string[] DroppedFolders(IDataObject data)
+        {
+            if (data == null || !data.GetDataPresent(DataFormats.FileDrop)) return new string[0];
+            var paths = data.GetData(DataFormats.FileDrop) as string[];
+            if (paths == null) return new string[0];
+            var dirs = new System.Collections.Generic.List<string>();
+            foreach (string p in paths) if (Directory.Exists(p)) dirs.Add(p);
+            return dirs.ToArray();
+        }
+
+        void OnDragEnter(object sender, DragEventArgs e)
+        {
+            e.Effect = DroppedFolders(e.Data).Length > 0 ? DragDropEffects.Link : DragDropEffects.None;
+        }
+
+        void OnDragDrop(object sender, DragEventArgs e)
+        {
+            string[] dirs = DroppedFolders(e.Data);
+            if (dirs.Length == 0) return;
+            // finish the drop first so Explorer isn't left waiting
+            BeginInvoke((MethodInvoker)delegate
+            {
+                Activate();
+                foreach (string d in dirs) AddStack(d, dirs.Length == 1);
+            });
+        }
+        Button MakeButton(Control parent, string text, int x, int y, int w, int h)
         {
             var b = new Button();
             b.Text = text;
-            b.Bounds = new Rectangle(x, y, w, h);
+            b.Bounds = R(x, y, w, h);
             b.UseVisualStyleBackColor = true;
             parent.Controls.Add(b);
             return b;
         }
 
-        static Label MakeLabel(Control parent, string text, int x, int y)
+        Label MakeLabel(Control parent, string text, int x, int y)
         {
             var l = new Label();
             l.Text = text;
             l.AutoSize = true;
-            l.Location = new Point(x, y);
+            l.Location = new Point(D(x), D(y));
             parent.Controls.Add(l);
             return l;
         }
 
-        static NumericUpDown MakeNumber(Control parent, int x, int y, int min, int max)
+        NumericUpDown MakeNumber(Control parent, int x, int y, int min, int max)
         {
             var n = new NumericUpDown();
-            n.Bounds = new Rectangle(x, y, 58, 24);
+            n.Bounds = R(x, y, 58, 24);
             n.Minimum = min;
             n.Maximum = max;
             parent.Controls.Add(n);
@@ -245,7 +350,7 @@ namespace Stacks
             var c = (StackConfig)list.Items[e.Index];
             Graphics g = e.Graphics;
             int pad = (int)(7 * s), ic = (int)(32 * s);
-            FolderArt.Draw(g, new RectangleF(e.Bounds.X + pad, e.Bounds.Y + (e.Bounds.Height - ic) / 2f, ic, ic), c.Color);
+            StackArt.Draw(g, new RectangleF(e.Bounds.X + pad, e.Bounds.Y + (e.Bounds.Height - ic) / 2f, ic, ic), c);
             bool sel = (e.State & DrawItemState.Selected) != 0;
             Color fg = sel ? SystemColors.HighlightText : SystemColors.ControlText;
             Color sub = sel ? SystemColors.HighlightText : SystemColors.GrayText;
@@ -278,8 +383,15 @@ namespace Stacks
             int idx = 1;
             for (int i = 0; i < IconSizes.Length; i++) if (Math.Abs(IconSizes[i] - c.IconSize) < Math.Abs(IconSizes[idx] - c.IconSize)) idx = i;
             iconSizeBox.SelectedIndex = idx;
-            preview.Value = c.Color;
+            preview.Value = c;
             UpdateSwatches(c.Color);
+            hexBox.Text = Hex(c.Color);
+            int ei = 0;
+            for (int i = 0; i < FolderArt.Emblems.Length; i++) if (FolderArt.Emblems[i][0] == (c.Emblem ?? "")) ei = i;
+            emblemBox.SelectedIndex = ei;
+            bool custom = !string.IsNullOrEmpty(c.CustomImage);
+            emblemBox.Enabled = !custom;
+            folderIconBtn.Enabled = custom;
             hintLabel.Text = "Tip: drag the desktop shortcut onto the taskbar to pin this Stack.";
             loading = false;
         }
@@ -299,9 +411,85 @@ namespace Stacks
         {
             if (Current == null) return;
             Current.Color = Color.FromArgb(c.R, c.G, c.B);
-            preview.Value = Current.Color;
+            preview.Invalidate();
             UpdateSwatches(Current.Color);
+            loading = true;
+            hexBox.Text = Hex(Current.Color);
+            loading = false;
+            if (!string.IsNullOrEmpty(Current.CustomImage)) { ClearCustomImage(Current); LoadSelected(); }
+            preview.Invalidate();
             Changed(true);
+        }
+
+        static string Hex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
+
+        void ApplyHex()
+        {
+            if (loading || Current == null) return;
+            string t = hexBox.Text.Trim().TrimStart('#');
+            int v;
+            if (t.Length == 3) t = new string(new char[] { t[0], t[0], t[1], t[1], t[2], t[2] });
+            if (t.Length == 6 && int.TryParse(t, System.Globalization.NumberStyles.HexNumber, null, out v))
+            {
+                Color c = Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+                if (c.ToArgb() != Current.Color.ToArgb()) SetColor(c);
+                else hexBox.Text = Hex(c);
+            }
+            else hexBox.Text = Hex(Current.Color); // invalid: put the current color back
+        }
+
+        void DrawEmblemItem(object sender, DrawItemEventArgs e)
+        {
+            e.DrawBackground();
+            if (e.Index < 0) return;
+            Color col = Current != null ? Current.Color : FolderArt.Palette[0];
+            int ic = e.Bounds.Height - D(2);
+            FolderArt.Draw(e.Graphics, new RectangleF(e.Bounds.X + D(2), e.Bounds.Y + D(1), ic, ic), col, FolderArt.Emblems[e.Index][0]);
+            Rectangle tr = new Rectangle(e.Bounds.X + ic + D(8), e.Bounds.Y, e.Bounds.Width - ic - D(8), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, FolderArt.Emblems[e.Index][1], e.Font, tr,
+                (e.State & DrawItemState.Selected) != 0 ? SystemColors.HighlightText : SystemColors.ControlText,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+
+        void ChooseOwnIcon()
+        {
+            StackConfig c = Current;
+            if (c == null) return;
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = "Choose an icon or picture for this Stack";
+                dlg.Filter = "Icons and pictures|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.exe;*.dll|All files|*.*";
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    string old = c.CustomImage;
+                    c.CustomImage = StackArt.ImportCustom(c, dlg.FileName);
+                    DeleteImage(old);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not use that file as an icon:\n" + ex.Message, "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            LoadSelected();
+            preview.Invalidate();
+            Changed(true);
+        }
+
+        static void ClearCustomImage(StackConfig c)
+        {
+            if (string.IsNullOrEmpty(c.CustomImage)) return;
+            string old = c.CustomImage;
+            c.CustomImage = null;
+            DeleteImage(old);
+        }
+
+        static void DeleteImage(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            StackArt.Forget(path);
+            try { File.Delete(path); } catch { }
         }
 
         void UpdateSwatches(Color c)
@@ -324,7 +512,9 @@ namespace Stacks
             }
         }
 
-        public void AddStack(string folder)
+        public void AddStack(string folder) { AddStack(folder, true); }
+
+        public void AddStack(string folder, bool showInExplorer)
         {
             if (folder == null)
             {
@@ -346,7 +536,7 @@ namespace Stacks
             StackConfig c = Config.Add(folder);
             Config.Save();
             ReloadList(c);
-            MakeDesktopShortcut(c);
+            MakeDesktopShortcut(c, showInExplorer);
         }
 
         void ChangeFolder()
@@ -363,14 +553,16 @@ namespace Stacks
             list.Invalidate();
         }
 
-        void MakeDesktopShortcut(StackConfig c)
+        void MakeDesktopShortcut(StackConfig c) { MakeDesktopShortcut(c, true); }
+
+        void MakeDesktopShortcut(StackConfig c, bool showInExplorer)
         {
             if (c == null) return;
             try
             {
                 string lnk = Shortcuts.CreateDesktop(c);
                 hintLabel.Text = "Added \"" + Path.GetFileNameWithoutExtension(lnk) + "\" to your desktop. Drag it onto the taskbar to pin it, then you can delete the desktop copy.";
-                try { Process.Start("explorer.exe", "/select," + Util.QuoteArg(lnk)); } catch { }
+                if (showInExplorer) { try { Process.Start("explorer.exe", "/select," + Util.QuoteArg(lnk)); } catch { } }
             }
             catch (Exception ex)
             {
@@ -429,8 +621,8 @@ namespace Stacks
 
     class FolderPreview : Control
     {
-        Color value = FolderArt.Palette[0];
-        public Color Value { get { return value; } set { this.value = value; Invalidate(); } }
+        StackConfig value;
+        public StackConfig Value { get { return value; } set { this.value = value; Invalidate(); } }
 
         public FolderPreview()
         {
@@ -440,8 +632,9 @@ namespace Stacks
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (value == null) return;
             e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            FolderArt.Draw(e.Graphics, new RectangleF(2, 2, Width - 4, Height - 4), value);
+            StackArt.Draw(e.Graphics, new RectangleF(2, 2, Width - 4, Height - 4), value);
         }
     }
 }
