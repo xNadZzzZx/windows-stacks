@@ -89,6 +89,8 @@ namespace Stacks
                 string ext = Path.GetExtension(name).ToLowerInvariant();
                 if (!it.IsDir && (ext == ".lnk" || ext == ".url")) name = Path.GetFileNameWithoutExtension(name);
                 it.Name = name;
+                // OneDrive online-only: RECALL_ON_DATA_ACCESS / RECALL_ON_OPEN / OFFLINE
+                it.CloudOnly = ((int)a & (0x400000 | 0x40000 | 0x1000)) != 0;
                 var file = fi as FileInfo;
                 if (file != null) { try { it.Size = file.Length; } catch { } }
                 try
@@ -131,7 +133,9 @@ namespace Stacks
     // Gets a file's icon or thumbnail (photos/videos/PDFs show previews) at a given size, with transparency.
     static class ShellImage
     {
-        public static Bitmap Get(string path, int size)
+        public static Bitmap Get(string path, int size) { return Get(path, size, 0); }
+
+        public static Bitmap Get(string path, int size, int flags)
         {
             object o = null;
             IntPtr hbm = IntPtr.Zero;
@@ -142,7 +146,7 @@ namespace Stacks
                 if (hr != 0 || o == null) return null;
                 var f = (Native.IShellItemImageFactory)o;
                 Native.SIZE sz; sz.cx = size; sz.cy = size;
-                hr = f.GetImage(sz, 0 /* SIIGBF_RESIZETOFIT */, out hbm);
+                hr = f.GetImage(sz, flags, out hbm);
                 if (hr != 0 || hbm == IntPtr.Zero) return null;
                 return FromHBitmap(hbm);
             }
@@ -273,8 +277,86 @@ namespace Stacks
         }
     }
 
+    // The modern Windows "Select folder" dialog (address bar, Quick access, fast with OneDrive).
+    static class FolderPicker
+    {
+        public static string Pick(IWin32Window owner, string title, string startFolder)
+        {
+            Native.IFileDialog dlg = null;
+            try
+            {
+                dlg = (Native.IFileDialog)new Native.FileOpenDialogRCW();
+                uint opts;
+                dlg.GetOptions(out opts);
+                dlg.SetOptions(opts | 0x20 /* FOS_PICKFOLDERS */ | 0x40 /* FOS_FORCEFILESYSTEM */ | 0x800 /* FOS_PATHMUSTEXIST */);
+                dlg.SetTitle(title);
+                dlg.SetOkButtonLabel("Add as Stack");
+                if (!string.IsNullOrEmpty(startFolder) && Directory.Exists(startFolder))
+                {
+                    Guid iid = typeof(Native.IShellItem).GUID;
+                    object o;
+                    if (Native.SHCreateItemFromParsingName(startFolder, IntPtr.Zero, ref iid, out o) == 0 && o != null)
+                        dlg.SetFolder((Native.IShellItem)o);
+                }
+                int hr = dlg.Show(owner == null ? IntPtr.Zero : owner.Handle);
+                if (hr != 0) return null; // cancelled
+                Native.IShellItem item;
+                dlg.GetResult(out item);
+                string path;
+                item.GetDisplayName(0x80058000 /* SIGDN_FILESYSPATH */, out path);
+                return path;
+            }
+            catch
+            {
+                using (var fb = new FolderBrowserDialog())
+                {
+                    fb.Description = title;
+                    if (!string.IsNullOrEmpty(startFolder) && Directory.Exists(startFolder)) fb.SelectedPath = startFolder;
+                    return fb.ShowDialog(owner) == DialogResult.OK ? fb.SelectedPath : null;
+                }
+            }
+            finally { if (dlg != null) Marshal.ReleaseComObject(dlg); }
+        }
+    }
+
     static class Native
     {
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        public class FileOpenDialogRCW { }
+
+        [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        public interface IFileDialog
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+        }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        public interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItem psi, uint hint, out int piOrder);
+        }
+
         [DllImport("shell32.dll", SetLastError = true)]
         public static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appId);
 

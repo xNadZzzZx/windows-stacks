@@ -65,7 +65,7 @@ namespace Stacks
             removeBtn = MakeButton(this, "Remove", 132, 410, 112, 30);
             removeBtn.Click += delegate { RemoveCurrent(); };
             var dropHint = new Label();
-            dropHint.Text = "Tip: you can also drag folders onto this window, or right-click a folder in File Explorer \u2192 Make a Stack.";
+            dropHint.Text = "Tip: drag folders here, or right-click a folder \u2192 Make a Stack.";
             dropHint.Font = smallFont;
             dropHint.ForeColor = SystemColors.GrayText;
             dropHint.Bounds = R(12, 444, 236, 32);
@@ -524,13 +524,7 @@ namespace Stacks
 
         string PickFolder(string start)
         {
-            using (var dlg = new FolderBrowserDialog())
-            {
-                dlg.Description = "Choose a folder for this Stack";
-                dlg.ShowNewFolderButton = false;
-                if (!string.IsNullOrEmpty(start) && Directory.Exists(start)) dlg.SelectedPath = start;
-                return dlg.ShowDialog(this) == DialogResult.OK ? dlg.SelectedPath : null;
-            }
+            return FolderPicker.Pick(this, "Choose a folder for this Stack", start);
         }
 
         public void AddStack(string folder) { AddStack(folder, true); }

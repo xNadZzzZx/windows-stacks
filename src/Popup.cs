@@ -25,6 +25,7 @@ namespace Stacks
         public DateTime Date;
         public Bitmap Icon;
         public long Size;
+        public bool CloudOnly;
     }
 
     class Theme
@@ -328,7 +329,8 @@ namespace Stacks
                 foreach (StackItem it in list)
                 {
                     if (gen != generation) return;
-                    Bitmap bmp = ShellImage.Get(it.Path, size);
+                    // For OneDrive "online-only" files ask for the plain icon, so nothing gets downloaded.
+                    Bitmap bmp = ShellImage.Get(it.Path, size, it.CloudOnly ? 0x4 /* SIIGBF_ICONONLY */ : 0);
                     if (bmp == null) continue;
                     StackItem item = it;
                     try

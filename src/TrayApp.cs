@@ -97,6 +97,9 @@ namespace Stacks
                 case "settings":
                     OpenSettings();
                     break;
+                case "exit":
+                    Exit();
+                    break;
             }
         }
 

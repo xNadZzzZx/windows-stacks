@@ -7,8 +7,8 @@ Stacks runs quietly in the **hidden icons (^) next to the clock**, where you man
 ## Install
 
 1. Go to **[Releases](../../releases/latest)** and download `Stacks-v2.1.x.exe` (about 100 KB). The version number is in the file name, the Settings title bar and the tray menu.
-2. Put it somewhere permanent, e.g. `C:\Tools\Stacks\`.
-3. Double-click it. Windows may show *"Windows protected your PC"* because the app isn't code-signed. Click **More info → Run anyway**.
+2. Double-click it and choose **Yes** to install. Stacks copies itself to `%LocalAppData%\Programs\Stacks` so it stays fast, even if you downloaded it into OneDrive.
+3. If Windows shows a warning first: *"Windows protected your PC"* appears because the app isn't code-signed. Click **More info → Run anyway**.
 4. Add a folder in any of these ways:
    - In Settings, click **Add Stack…**
    - **Drag folders** onto the Settings window (or onto the exe)
@@ -37,7 +37,7 @@ Changes apply right away. Color and icon changes also update the pinned taskbar 
 
 ## Updating
 
-Exit Stacks from its tray icon, put the new exe in the same folder, run it once, and delete the old one. Your Stacks, settings and pinned shortcuts carry over, because the new version re-points existing shortcuts at itself.
+Download the new version and double-click it, then choose **Yes** to install. It replaces the old version, and your Stacks, settings and pinned shortcuts carry over.
 
 ## Using it
 
