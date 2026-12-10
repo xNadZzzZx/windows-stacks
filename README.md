@@ -7,7 +7,7 @@ Stacks runs quietly in the **hidden icons (^) next to the clock**, where you man
 ## Install
 
 1. Go to **[Releases](../../releases/latest)** and download **`Stacks-Setup-v2.2.x.exe`**.
-2. Run it. It installs Stacks for your user account (no admin rights needed) into `%LocalAppData%\Programs\Stacks`, adds it to the Start menu, and lists it under *Settings → Apps → Installed apps* so you can uninstall it like any program. You can choose whether Stacks starts with Windows and whether to add **Make a Stack** to the folder right-click menu.
+2. Run it. It installs Stacks for your user account (no admin rights needed) into `%LocalAppData%\Programs\Stacks for Windows`, adds it to the Start menu, and lists it under *Settings → Apps → Installed apps* so you can uninstall it like any program. You can choose whether Stacks starts with Windows and whether to add **Make a Stack** to the folder right-click menu.
    - Because the app isn't code-signed, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
 3. Add a folder in any of these ways:
    - In Settings, click **Add Stack…**
@@ -21,7 +21,7 @@ A portable `Stacks-v2.2.x-portable.exe` (no installer) is also on the Releases p
 
 ### Antivirus warnings
 
-Stacks isn't code-signed, so behavior-based antivirus (for example Bitdefender's Advanced Threat Defense) may block it. If you trust it, add `%LocalAppData%\Programs\Stacks\Stacks.exe` as an exception, and consider reporting the false positive to your antivirus vendor.
+Stacks isn't code-signed, so behavior-based antivirus (for example Bitdefender's Advanced Threat Defense) may block it. If you trust it, add `%LocalAppData%\Programs\Stacks for Windows\Stacks.exe` as an exception, and consider reporting the false positive to your antivirus vendor.
 
 ## Per-Stack settings
 
