@@ -16,7 +16,9 @@ AppSupportURL=https://github.com/xNadZzzZx/windows-stacks/issues
 VersionInfoVersion={#AppVersion}
 ; Per-user install, no administrator rights needed
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\Stacks
+DefaultDirName={localappdata}\Programs\Stacks for Windows
+; never reuse an older install folder (an earlier version's file there can be locked)
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 UninstallDisplayName=Stacks
 UninstallDisplayIcon={app}\Stacks.exe
