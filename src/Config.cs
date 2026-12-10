@@ -18,11 +18,24 @@ namespace Stacks
         public bool Shrink = true;   // shrink the popup when there are only a few items
         public int IconSize = 64;    // 48 / 64 / 96
         public string View = "grid"; // grid / list / auto
+        public string FolderClick = "browse"; // browse (inside this popup) / popup (new popup) / explorer
         public string IconFile;      // generated colored folder .ico used by the shortcuts
         public string Emblem = "";   // symbol drawn on the folder (see FolderArt.Emblems)
         public string CustomImage;   // the user's own icon, saved as a PNG in the icons folder
 
         public string AppId { get { return "Stacks.Stack." + Id; } }
+
+        // Settings for a popup showing a subfolder of this Stack.
+        public StackConfig CloneFor(string folder)
+        {
+            var c = (StackConfig)MemberwiseClone();
+            c.Folder = folder;
+            c.Name = Util.DisplayName(folder);
+            c.Emblem = FolderArt.GuessEmblem(c.Name);
+            c.CustomImage = null;
+            c.IconFile = null;
+            return c;
+        }
         public override string ToString() { return Name; }
     }
 
@@ -71,11 +84,12 @@ namespace Stacks
                     case "folder": cur.Folder = v; break;
                     case "sort": cur.SortByDate = v == "date"; break;
                     case "color": try { cur.Color = ColorTranslator.FromHtml(v); } catch { } break;
-                    case "columns": cur.Columns = Clamp(ParseInt(v, 6), 1, 12); break;
-                    case "rows": cur.Rows = Clamp(ParseInt(v, 4), 1, 10); break;
+                    case "columns": cur.Columns = Clamp(ParseInt(v, 6), 1, 20); break;
+                    case "rows": cur.Rows = Clamp(ParseInt(v, 4), 1, 20); break;
                     case "shrink": cur.Shrink = v != "0"; break;
                     case "iconsize": cur.IconSize = Clamp(ParseInt(v, 64), 32, 128); break;
                     case "iconfile": cur.IconFile = v; break;
+                    case "folderclick": cur.FolderClick = (v == "popup" || v == "explorer") ? v : "browse"; break;
                     case "view": cur.View = (v == "list" || v == "auto") ? v : "grid"; break;
                     case "emblem": cur.Emblem = v; break;
                     case "customimage": cur.CustomImage = v; break;
@@ -107,6 +121,7 @@ namespace Stacks
                     sb.AppendLine("shrink=" + (c.Shrink ? "1" : "0"));
                     sb.AppendLine("iconsize=" + c.IconSize);
                     sb.AppendLine("view=" + c.View);
+                    sb.AppendLine("folderclick=" + c.FolderClick);
                     if (!string.IsNullOrEmpty(c.IconFile)) sb.AppendLine("iconfile=" + c.IconFile);
                     if (!string.IsNullOrEmpty(c.Emblem)) sb.AppendLine("emblem=" + c.Emblem);
                     if (!string.IsNullOrEmpty(c.CustomImage)) sb.AppendLine("customimage=" + c.CustomImage);

@@ -30,6 +30,7 @@ Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack 
 | **Icon** | A symbol on the folder (Downloads, Documents, Pictures, Music, Videos, Code, Work, Games, Cloud, Home, Star, Heart), or **your own icon** (.ico, .png, .jpg or an .exe's icon) |
 | **Width** | How many columns wide the popup is |
 | **Height** | How many rows tall before it scrolls |
+| **Folders** | Clicking a folder opens it inside the same popup, **in a new popup next to it** (like nested Stacks on a Mac), or in File Explorer |
 | **Shrink** | Make the popup smaller when the folder only has a few items |
 | **Icon size** | Small, medium or large icons in the grid |
 
@@ -41,6 +42,7 @@ Download the new version and double-click it, then choose **Yes** to install. It
 
 ## Using it
 
+- **Resize** a popup by dragging any edge or the bottom-right corner. Each Stack remembers its size.
 - **Click** a pinned Stack to open the grid. Click it again, press **Esc**, or click elsewhere to close it.
 - **Click a file** to open it. **Click a subfolder** to browse into it (◀ arrow, Backspace, or mouse back button to go back). **Ctrl+click** opens a folder in File Explorer.
 - **Drag** items out into other apps, emails or folders.

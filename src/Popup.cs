@@ -103,9 +103,19 @@ namespace Stacks
         public bool SuppressClose;
         System.Windows.Forms.Timer focusTimer;
 
-        public StackForm(StackConfig cfg, Point anchorPoint)
+        // Nested popups ("open folders in a new popup")
+        readonly StackForm parentPopup;
+        readonly StackConfig origin;     // the saved Stack this popup belongs to (null for the Stack's own popup)
+        StackForm childPopup;
+        int gridOffsetX;
+
+        public StackForm(StackConfig cfg, Point anchorPoint) : this(cfg, anchorPoint, null) { }
+
+        public StackForm(StackConfig cfg, Point anchorPoint, StackForm parent)
         {
             Config = cfg;
+            parentPopup = parent;
+            if (parent != null) origin = parent.origin ?? parent.Config;
             hoverColor = FolderArt.Blend(theme.Hover, cfg.Color, 0.22f);
 
             FormBorderStyle = FormBorderStyle.None;
@@ -187,7 +197,7 @@ namespace Stacks
                 // Safety net in case we never got focus: close once the user moves on to another window.
                 if (everActivated || SuppressClose || closing) return;
                 IntPtr fg = Native.GetForegroundWindow();
-                if (fg != Handle && fg != foregroundAtStart) CloseNow();
+                if (fg != Handle && fg != foregroundAtStart && !ChildIs(fg)) FocusLost();
             };
             focusTimer.Start();
         }
@@ -198,8 +208,48 @@ namespace Stacks
         {
             base.OnDeactivate(e);
             if (SuppressClose || closing) return;
-            ClosedByDeactivate = true;
-            CloseNow();
+            if (ChildAlive) return; // focus moved to a popup we opened
+            FocusLost();
+        }
+
+        bool ChildAlive { get { return childPopup != null && !childPopup.IsDisposed && !childPopup.closing; } }
+        bool ChildIs(IntPtr hwnd) { return ChildAlive && childPopup.Handle == hwnd; }
+
+        StackForm Root { get { StackForm f = this; while (f.parentPopup != null) f = f.parentPopup; return f; } }
+
+        // Close this popup and every popup it came from (after opening a file, etc.).
+        void CloseAll() { Root.CloseNow(); }
+
+        // The user clicked somewhere else. A nested popup closes; its parent stays only if it got the click.
+        void FocusLost()
+        {
+            if (closing) return;
+            if (parentPopup != null)
+            {
+                StackForm p = parentPopup;
+                CloseNow();
+                p.CheckFocusSoon();
+            }
+            else
+            {
+                ClosedByDeactivate = true;
+                CloseNow();
+            }
+        }
+
+        void CheckFocusSoon()
+        {
+            if (closing) return;
+            var t = new System.Windows.Forms.Timer();
+            t.Interval = 80;
+            t.Tick += delegate
+            {
+                t.Stop(); t.Dispose();
+                if (closing || SuppressClose) return;
+                IntPtr fg = Native.GetForegroundWindow();
+                if (fg != Handle && !ChildIs(fg)) FocusLost();
+            };
+            t.Start();
         }
 
         public void CloseQuietly() { CloseNow(); }
@@ -210,7 +260,75 @@ namespace Stacks
             closing = true;
             generation++;
             if (focusTimer != null) focusTimer.Stop();
+            if (ChildAlive) childPopup.CloseNow();
             Close();
+        }
+
+        void OpenChild(string folder)
+        {
+            if (ChildAlive) childPopup.CloseNow();
+            var child = new StackForm(Config.CloneFor(folder), Cursor.Position, this);
+            childPopup = child;
+            child.FormClosed += delegate
+            {
+                if (childPopup == child) childPopup = null;
+                child.Dispose();
+            };
+            child.Show();
+        }
+
+        // ---------------------------------------------------------- resizing (drag any edge or the corner)
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x0084 /* WM_NCHITTEST */ && m.Result.ToInt64() == 1 /* HTCLIENT */)
+            {
+                long lp = m.LParam.ToInt64();
+                Point p = PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
+                int g = S(6), W = ClientSize.Width, H = ClientSize.Height;
+                bool l = p.X < g, r = p.X >= W - g, t = p.Y < g, b = p.Y >= H - g;
+                int hit = 0;
+                if (t && l) hit = 13; else if (t && r) hit = 14; else if (b && l) hit = 16; else if (b && r) hit = 17;
+                else if (l) hit = 10; else if (r) hit = 11; else if (t) hit = 12; else if (b) hit = 15;
+                else if (p.X >= W - S(16) && p.Y >= H - S(16)) hit = 17; // bigger corner grip
+                if (hit != 0) m.Result = new IntPtr(hit);
+            }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (pad <= 0 || cellW <= 0) return;
+            if (listMode) { cellW = Math.Max(S(120), ClientSize.Width - pad * 2); gridOffsetX = 0; }
+            else
+            {
+                cellW = gridCellW;
+                cols = Math.Max(1, (ClientSize.Width - pad * 2) / cellW);
+                gridOffsetX = Math.Max(0, (ClientSize.Width - pad * 2 - cols * cellW) / 2);
+            }
+            scrollY = Math.Max(0, Math.Min(scrollY, MaxScroll));
+            Invalidate();
+        }
+
+        // Remember the new size for this Stack (as columns and rows, like in Settings).
+        protected override void OnResizeEnd(EventArgs e)
+        {
+            base.OnResizeEnd(e);
+            StackConfig target = origin ?? Config;
+            int visRows = Math.Max(1, (ClientSize.Height - header - pad + cellH / 3) / cellH);
+            if (listMode)
+            {
+                target.Columns = global::Stacks.Config.Clamp((int)Math.Round((ClientSize.Width / s - 240) / 45.0), 1, 20);
+                target.Rows = global::Stacks.Config.Clamp((int)Math.Round(visRows / 3.0), 1, 20);
+            }
+            else
+            {
+                target.Columns = global::Stacks.Config.Clamp(cols, 1, 20);
+                target.Rows = global::Stacks.Config.Clamp(visRows, 1, 20);
+            }
+            target.Shrink = false; // keep the size the user chose
+            Config.Columns = target.Columns; Config.Rows = target.Rows; Config.Shrink = false;
+            global::Stacks.Config.Save();
         }
 
         // ---------------------------------------------------------- navigation & layout
@@ -278,7 +396,16 @@ namespace Stacks
             }
 
             int x, y;
-            switch (edge)
+            if (parentPopup != null)
+            {
+                // open next to the popup we came from, bottoms aligned
+                Rectangle pb = parentPopup.Bounds;
+                x = pb.Right + gap;
+                if (x + w > work.Right - gap) x = pb.Left - gap - w;
+                if (x < work.Left + gap) x = pb.Left + S(48);
+                y = pb.Bottom - h;
+            }
+            else switch (edge)
             {
                 case Edge.Top: x = anchor.X - w / 2; y = work.Top + gap; break;
                 case Edge.Left: x = work.Left + gap; y = anchor.Y - h / 2; break;
@@ -288,6 +415,7 @@ namespace Stacks
             x = Math.Max(work.Left + gap, Math.Min(x, work.Right - w - gap));
             y = Math.Max(work.Top + gap, Math.Min(y, work.Bottom - h - gap));
             Bounds = new Rectangle(x, y, w, h);
+            OnResize(EventArgs.Empty); // recalculate columns/offsets even if the size didn't change
         }
 
         int ContentHeight { get { return ((items.Count + cols - 1) / cols) * cellH + pad; } }
@@ -297,13 +425,13 @@ namespace Stacks
         Rectangle CellRect(int i)
         {
             int col = i % cols, row = i / cols;
-            return new Rectangle(pad + col * cellW, header + pad / 2 + row * cellH - scrollY, cellW, cellH);
+            return new Rectangle(pad + gridOffsetX + col * cellW, header + pad / 2 + row * cellH - scrollY, cellW, cellH);
         }
 
         int HitItem(Point p)
         {
             if (p.Y < header) return -1;
-            int x = p.X - pad, y = p.Y - header - pad / 2 + scrollY;
+            int x = p.X - pad - gridOffsetX, y = p.Y - header - pad / 2 + scrollY;
             if (x < 0 || y < 0) return -1;
             int col = x / cellW, row = y / cellH;
             if (col >= cols) return -1;
@@ -406,6 +534,15 @@ namespace Stacks
             }
             if (listMode) PaintList(g, H);
             else PaintGrid(g, H);
+
+            // resize grip (bottom-right)
+            using (var grip = new SolidBrush(Color.FromArgb(110, theme.SubText)))
+            {
+                float d = Math.Max(2f, S(2.2f));
+                for (int a = 0; a < 3; a++)
+                    for (int b2 = 0; b2 <= a; b2++)
+                        g.FillEllipse(grip, W - S(5) - (a - b2) * S(4) - d, H - S(5) - b2 * S(4) - d, d, d);
+            }
 
             // scroll indicator
             if (MaxScroll > 0)
@@ -584,7 +721,10 @@ namespace Stacks
         {
             switch (keyData)
             {
-                case Keys.Escape: CloseNow(); return true;
+                case Keys.Escape:
+                    if (parentPopup != null) { StackForm p = parentPopup; CloseNow(); p.Activate(); }
+                    else CloseNow();
+                    return true;
                 case Keys.Back:
                 case Keys.Alt | Keys.Left: GoBack(); return true;
                 case Keys.Left: MoveHot(-1); return true;
@@ -610,7 +750,15 @@ namespace Stacks
         // ---------------------------------------------------------- actions
         void OpenItem(StackItem it, bool ctrl)
         {
-            if (it.IsDir && !ctrl) { Navigate(it.Path, true); return; }
+            if (it.IsDir && !ctrl)
+            {
+                switch (Config.FolderClick)
+                {
+                    case "popup": OpenChild(it.Path); return;
+                    case "explorer": OpenInExplorer(it.Path); return;
+                    default: Navigate(it.Path, true); return;
+                }
+            }
             if (it.IsDir) { OpenInExplorer(it.Path); return; }
             try
             {
@@ -625,13 +773,13 @@ namespace Stacks
                 MessageBox.Show(this, ex.Message, "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 SuppressClose = false;
             }
-            CloseNow();
+            CloseAll();
         }
 
         void OpenInExplorer(string dir)
         {
             try { Process.Start("explorer.exe", Util.QuoteArg(dir)); } catch { }
-            CloseNow();
+            CloseAll();
         }
 
         void StartDrag(StackItem it)
@@ -645,8 +793,8 @@ namespace Stacks
             }
             catch { }
             finally { SuppressClose = false; }
-            if (result != DragDropEffects.None) CloseNow();
-            else if (Native.GetForegroundWindow() != Handle) CloseNow();
+            if (result != DragDropEffects.None) CloseAll();
+            else if (Native.GetForegroundWindow() != Handle) FocusLost();
         }
 
         void ShowContextMenu(StackItem it, Point at)
@@ -663,7 +811,7 @@ namespace Stacks
             menu.Items.Add("Show in File Explorer", null, delegate
             {
                 try { Process.Start("explorer.exe", "/select," + Util.QuoteArg(it.Path)); } catch { }
-                CloseNow();
+                CloseAll();
             });
             menu.Items.Add("Copy path", null, delegate { try { Clipboard.SetText(it.Path); } catch { } });
             foreach (ToolStripItem ti in menu.Items) { ti.ForeColor = theme.Text; ti.Padding = new Padding(S(4), S(3), S(4), S(3)); }
@@ -692,8 +840,14 @@ namespace Stacks
             menu.Items.Add(new ToolStripSeparator());
             var opts = new ToolStripMenuItem("Stack settings…");
             opts.ForeColor = theme.Text;
+            menu.Items.Add(new ToolStripSeparator());
+            MenuHeader(menu, "Clicking a folder opens it");
+            MenuCheck(menu, "Inside this popup", Config.FolderClick == "browse", delegate { Config.FolderClick = "browse"; ApplyViewChange(); });
+            MenuCheck(menu, "In a new popup", Config.FolderClick == "popup", delegate { Config.FolderClick = "popup"; ApplyViewChange(); });
+            MenuCheck(menu, "In File Explorer", Config.FolderClick == "explorer", delegate { Config.FolderClick = "explorer"; ApplyViewChange(); });
+            menu.Items.Add(new ToolStripSeparator());
             string id = Config.Id;
-            opts.Click += delegate { CloseNow(); TrayApp.Instance.OpenSettings(); TrayApp.Instance.SelectInSettings(id); };
+            opts.Click += delegate { CloseAll(); TrayApp.Instance.OpenSettings(); TrayApp.Instance.SelectInSettings(id); };
             menu.Items.Add(opts);
             var show = new ToolStripMenuItem("Show in File Explorer");
             show.ForeColor = theme.Text;
@@ -721,6 +875,12 @@ namespace Stacks
 
         void ApplyViewChange()
         {
+            if (origin != null)
+            {
+                origin.SortByDate = Config.SortByDate;
+                origin.View = Config.View;
+                origin.FolderClick = Config.FolderClick;
+            }
             global::Stacks.Config.Save();
             Navigate(currentDir, false); // reload with the new sort order / view
         }
@@ -736,7 +896,8 @@ namespace Stacks
                 {
                     t.Stop(); t.Dispose();
                     SuppressClose = false;
-                    if (!closing && Native.GetForegroundWindow() != Handle) CloseNow();
+                    IntPtr fg = Native.GetForegroundWindow();
+                    if (!closing && fg != Handle && !ChildIs(fg)) FocusLost();
                 };
                 t.Start();
             };

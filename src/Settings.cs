@@ -17,7 +17,7 @@ namespace Stacks
         readonly Swatch[] swatches;
         readonly NumericUpDown colsBox, rowsBox;
         readonly CheckBox shrinkBox, startupBox, menuBox;
-        readonly ComboBox iconSizeBox, emblemBox, viewBox;
+        readonly ComboBox iconSizeBox, emblemBox, viewBox, folderClickBox;
         readonly Button ownIconBtn, folderIconBtn;
         readonly FolderPreview preview;
         readonly Label hintLabel, emptyLabel;
@@ -27,6 +27,7 @@ namespace Stacks
 
         static readonly int[] IconSizes = { 48, 64, 96 };
         static readonly string[] ViewKeys = { "grid", "list", "auto" };
+        static readonly string[] FolderClickKeys = { "browse", "popup", "explorer" };
 
         public void SelectStack(string id)
         {
@@ -46,13 +47,13 @@ namespace Stacks
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
-            ClientSize = new Size(D(700), D(540));
+            ClientSize = new Size(D(700), D(574));
             Icon = AppIcon.Large();
             smallFont = new Font(Font.FontFamily, 8f);
 
             // ---- left: list of Stacks
             list = new ListBox();
-            list.Bounds = R(12, 12, 232, 390);
+            list.Bounds = R(12, 12, 232, 424);
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.ItemHeight = (int)(46 * s);
             list.IntegralHeight = false;
@@ -60,26 +61,26 @@ namespace Stacks
             list.SelectedIndexChanged += delegate { LoadSelected(); };
             Controls.Add(list);
 
-            addBtn = MakeButton(this, "Add Stack…", 12, 410, 112, 30);
+            addBtn = MakeButton(this, "Add Stack…", 12, 444, 112, 30);
             addBtn.Click += delegate { AddStack(null); };
-            removeBtn = MakeButton(this, "Remove", 132, 410, 112, 30);
+            removeBtn = MakeButton(this, "Remove", 132, 444, 112, 30);
             removeBtn.Click += delegate { RemoveCurrent(); };
             var dropHint = new Label();
             dropHint.Text = "Tip: drag folders here, or right-click a folder \u2192 Make a Stack.";
             dropHint.Font = smallFont;
             dropHint.ForeColor = SystemColors.GrayText;
-            dropHint.Bounds = R(12, 444, 236, 32);
+            dropHint.Bounds = R(12, 478, 236, 32);
             Controls.Add(dropHint);
 
             // ---- right: editor for the selected Stack
             editor = new Panel();
-            editor.Bounds = R(258, 8, 434, 460);
+            editor.Bounds = R(258, 8, 434, 494);
             Controls.Add(editor);
 
             emptyLabel = new Label();
             emptyLabel.Text = "No Stacks yet.\n\nClick \"Add Stack…\" or drag a folder here\n(Downloads is a great first one).";
             emptyLabel.TextAlign = ContentAlignment.MiddleCenter;
-            emptyLabel.Bounds = R(258, 8, 434, 460);
+            emptyLabel.Bounds = R(258, 8, 434, 494);
             emptyLabel.ForeColor = SystemColors.GrayText;
             Controls.Add(emptyLabel);
 
@@ -204,10 +205,10 @@ namespace Stacks
             };
 
             MakeLabel(editor, "Width", 0, 269);
-            colsBox = MakeNumber(editor, L, 266, 1, 12);
+            colsBox = MakeNumber(editor, L, 266, 1, 20);
             MakeLabel(editor, "columns", L + 66, 269);
             MakeLabel(editor, "Height", 0, 301);
-            rowsBox = MakeNumber(editor, L, 298, 1, 10);
+            rowsBox = MakeNumber(editor, L, 298, 1, 20);
             MakeLabel(editor, "rows before it scrolls", L + 66, 301);
             colsBox.ValueChanged += delegate { if (!loading && Current != null) { Current.Columns = (int)colsBox.Value; Changed(false); } };
             rowsBox.ValueChanged += delegate { if (!loading && Current != null) { Current.Rows = (int)rowsBox.Value; Changed(false); } };
@@ -231,13 +232,26 @@ namespace Stacks
             };
             editor.Controls.Add(iconSizeBox);
 
-            previewBtn = MakeButton(editor, "Preview popup", L, 396, 124, 30);
+            MakeLabel(editor, "Folders", 0, 395);
+            folderClickBox = new ComboBox();
+            folderClickBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            folderClickBox.Items.AddRange(new object[] { "Open inside the same popup", "Open in a new popup", "Open in File Explorer" });
+            folderClickBox.Bounds = R(L, 391, 220, 24);
+            folderClickBox.SelectedIndexChanged += delegate
+            {
+                if (loading || Current == null || folderClickBox.SelectedIndex < 0) return;
+                Current.FolderClick = FolderClickKeys[folderClickBox.SelectedIndex];
+                Changed(false);
+            };
+            editor.Controls.Add(folderClickBox);
+
+            previewBtn = MakeButton(editor, "Preview popup", L, 430, 124, 30);
             previewBtn.Click += delegate { if (Current != null) TrayApp.Instance.ShowStack(Current.Id); };
-            desktopBtn = MakeButton(editor, "Add shortcut to desktop", L + 132, 396, 176, 30);
+            desktopBtn = MakeButton(editor, "Add shortcut to desktop", L + 132, 430, 176, 30);
             desktopBtn.Click += delegate { MakeDesktopShortcut(Current); };
 
             hintLabel = new Label();
-            hintLabel.Bounds = R(L, 432, 336, 28);
+            hintLabel.Bounds = R(L, 466, 336, 28);
             hintLabel.Font = smallFont;
             hintLabel.ForeColor = SystemColors.GrayText;
             hintLabel.Text = "Tip: drag the desktop shortcut onto the taskbar to pin this Stack.";
@@ -246,19 +260,19 @@ namespace Stacks
             // ---- bottom
             startupBox = new CheckBox();
             startupBox.Text = "Start Stacks with Windows (it lives in the hidden icons by the clock)";
-            startupBox.Bounds = R(12, 486, 560, 22);
+            startupBox.Bounds = R(12, 520, 560, 22);
             startupBox.Checked = Startup.Enabled;
             startupBox.CheckedChanged += delegate { Startup.Enabled = startupBox.Checked; };
             Controls.Add(startupBox);
 
             menuBox = new CheckBox();
             menuBox.Text = "Show \"Make a Stack\" when right-clicking a folder in File Explorer";
-            menuBox.Bounds = R(12, 510, 560, 22);
+            menuBox.Bounds = R(12, 544, 560, 22);
             menuBox.Checked = ExplorerMenu.Enabled;
             menuBox.CheckedChanged += delegate { ExplorerMenu.Enabled = menuBox.Checked; };
             Controls.Add(menuBox);
 
-            closeBtn = MakeButton(this, "Close", 598, 496, 90, 30);
+            closeBtn = MakeButton(this, "Close", 598, 530, 90, 30);
             closeBtn.Click += delegate { Close(); };
             CancelButton = closeBtn;
 
@@ -397,13 +411,14 @@ namespace Stacks
             folderBox.Text = c.Folder;
             sortName.Checked = !c.SortByDate;
             sortDate.Checked = c.SortByDate;
-            colsBox.Value = Config.Clamp(c.Columns, 1, 12);
-            rowsBox.Value = Config.Clamp(c.Rows, 1, 10);
+            colsBox.Value = Config.Clamp(c.Columns, 1, 20);
+            rowsBox.Value = Config.Clamp(c.Rows, 1, 20);
             shrinkBox.Checked = c.Shrink;
             int idx = 1;
             for (int i = 0; i < IconSizes.Length; i++) if (Math.Abs(IconSizes[i] - c.IconSize) < Math.Abs(IconSizes[idx] - c.IconSize)) idx = i;
             iconSizeBox.SelectedIndex = idx;
             viewBox.SelectedIndex = Math.Max(0, Array.IndexOf(ViewKeys, c.View ?? "grid"));
+            folderClickBox.SelectedIndex = Math.Max(0, Array.IndexOf(FolderClickKeys, c.FolderClick ?? "browse"));
             preview.Value = c;
             UpdateSwatches(c.Color);
             hexBox.Text = Hex(c.Color);
@@ -597,6 +612,13 @@ namespace Stacks
             Config.Stacks.Remove(c);
             Config.Save();
             ReloadList(null);
+        }
+
+        // Pick up changes made from the popup (resizing, ••• menu) when coming back to this window.
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            if (Current != null) LoadSelected();
         }
 
         protected override void Dispose(bool disposing)
