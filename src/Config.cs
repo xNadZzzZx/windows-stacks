@@ -17,6 +17,7 @@ namespace Stacks
         public int Rows = 4;         // popup height (rows before scrolling)
         public bool Shrink = true;   // shrink the popup when there are only a few items
         public int IconSize = 64;    // 48 / 64 / 96
+        public string View = "grid"; // grid / list / auto
         public string IconFile;      // generated colored folder .ico used by the shortcuts
         public string Emblem = "";   // symbol drawn on the folder (see FolderArt.Emblems)
         public string CustomImage;   // the user's own icon, saved as a PNG in the icons folder
@@ -75,6 +76,7 @@ namespace Stacks
                     case "shrink": cur.Shrink = v != "0"; break;
                     case "iconsize": cur.IconSize = Clamp(ParseInt(v, 64), 32, 128); break;
                     case "iconfile": cur.IconFile = v; break;
+                    case "view": cur.View = (v == "list" || v == "auto") ? v : "grid"; break;
                     case "emblem": cur.Emblem = v; break;
                     case "customimage": cur.CustomImage = v; break;
                 }
@@ -104,6 +106,7 @@ namespace Stacks
                     sb.AppendLine("rows=" + c.Rows);
                     sb.AppendLine("shrink=" + (c.Shrink ? "1" : "0"));
                     sb.AppendLine("iconsize=" + c.IconSize);
+                    sb.AppendLine("view=" + c.View);
                     if (!string.IsNullOrEmpty(c.IconFile)) sb.AppendLine("iconfile=" + c.IconFile);
                     if (!string.IsNullOrEmpty(c.Emblem)) sb.AppendLine("emblem=" + c.Emblem);
                     if (!string.IsNullOrEmpty(c.CustomImage)) sb.AppendLine("customimage=" + c.CustomImage);

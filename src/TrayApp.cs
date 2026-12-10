@@ -143,6 +143,11 @@ namespace Stacks
             Native.SetForegroundWindow(settings.Handle);
         }
 
+        public void SelectInSettings(string id)
+        {
+            if (settings != null && !settings.IsDisposed) settings.SelectStack(id);
+        }
+
         void RebuildMenu(ContextMenuStrip m)
         {
             foreach (ToolStripItem old in m.Items) if (old.Image != null) old.Image.Dispose();

@@ -30,6 +30,26 @@ namespace Stacks
             }
         }
 
+        public static string FriendlyDate(DateTime d)
+        {
+            if (d == DateTime.MinValue) return "";
+            DateTime today = DateTime.Today;
+            if (d.Date == today) return "Today " + d.ToString("t");
+            if (d.Date == today.AddDays(-1)) return "Yesterday " + d.ToString("t");
+            if (d.Year == today.Year) return d.ToString("M");
+            return d.ToString("d");
+        }
+
+        public static string FriendlySize(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            double v = bytes / 1024.0;
+            string[] units = { "KB", "MB", "GB", "TB" };
+            int u = 0;
+            while (v >= 1024 && u < units.Length - 1) { v /= 1024; u++; }
+            return (v < 10 ? v.ToString("0.0") : v.ToString("0")) + " " + units[u];
+        }
+
         public static string AppId(string id) { return "Stacks.Folder." + id; }
 
         public static string DisplayName(string dir)
@@ -69,6 +89,8 @@ namespace Stacks
                 string ext = Path.GetExtension(name).ToLowerInvariant();
                 if (!it.IsDir && (ext == ".lnk" || ext == ".url")) name = Path.GetFileNameWithoutExtension(name);
                 it.Name = name;
+                var file = fi as FileInfo;
+                if (file != null) { try { it.Size = file.Length; } catch { } }
                 try
                 {
                     // Creation time = when a file arrived in this folder (e.g. when it was downloaded).

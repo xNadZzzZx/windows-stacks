@@ -17,7 +17,7 @@ namespace Stacks
         readonly Swatch[] swatches;
         readonly NumericUpDown colsBox, rowsBox;
         readonly CheckBox shrinkBox, startupBox, menuBox;
-        readonly ComboBox iconSizeBox, emblemBox;
+        readonly ComboBox iconSizeBox, emblemBox, viewBox;
         readonly Button ownIconBtn, folderIconBtn;
         readonly FolderPreview preview;
         readonly Label hintLabel, emptyLabel;
@@ -26,6 +26,13 @@ namespace Stacks
         bool loading;
 
         static readonly int[] IconSizes = { 48, 64, 96 };
+        static readonly string[] ViewKeys = { "grid", "list", "auto" };
+
+        public void SelectStack(string id)
+        {
+            StackConfig c = Config.Find(id);
+            if (c != null) ReloadList(c);
+        }
 
         StackConfig Current { get { return list.SelectedItem as StackConfig; } }
 
@@ -103,10 +110,10 @@ namespace Stacks
             MakeLabel(editor, "Sort", 0, 106);
             sortName = new RadioButton();
             sortName.Text = "Alphabetical (folders first)";
-            sortName.Bounds = R(L, 103, 320, 22);
+            sortName.Bounds = R(L, 103, 190, 22);
             sortDate = new RadioButton();
             sortDate.Text = "Newest first";
-            sortDate.Bounds = R(L, 126, 320, 22);
+            sortDate.Bounds = R(L, 126, 190, 22);
             EventHandler sortChanged = delegate
             {
                 if (loading || Current == null) return;
@@ -117,6 +124,19 @@ namespace Stacks
             sortDate.CheckedChanged += sortChanged;
             editor.Controls.Add(sortName);
             editor.Controls.Add(sortDate);
+
+            MakeLabel(editor, "View as", L + 200, 104);
+            viewBox = new ComboBox();
+            viewBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            viewBox.Items.AddRange(new object[] { "Grid", "List (details)", "Automatic" });
+            viewBox.Bounds = R(L + 200, 123, 130, 24);
+            viewBox.SelectedIndexChanged += delegate
+            {
+                if (loading || Current == null || viewBox.SelectedIndex < 0) return;
+                Current.View = ViewKeys[viewBox.SelectedIndex];
+                Changed(false);
+            };
+            editor.Controls.Add(viewBox);
 
             MakeLabel(editor, "Color", 0, 163);
             swatches = new Swatch[FolderArt.Palette.Length];
@@ -383,6 +403,7 @@ namespace Stacks
             int idx = 1;
             for (int i = 0; i < IconSizes.Length; i++) if (Math.Abs(IconSizes[i] - c.IconSize) < Math.Abs(IconSizes[idx] - c.IconSize)) idx = i;
             iconSizeBox.SelectedIndex = idx;
+            viewBox.SelectedIndex = Math.Max(0, Array.IndexOf(ViewKeys, c.View ?? "grid"));
             preview.Value = c;
             UpdateSwatches(c.Color);
             hexBox.Text = Hex(c.Color);

@@ -25,6 +25,7 @@ Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack 
 |---|---|
 | **Name** | Title shown at the top of the popup |
 | **Sort** | Alphabetical (folders first) or newest first |
+| **View as** | **Grid** (big icons), **List** (details: icon, name, date and size in rows), or **Automatic** (grid when everything fits, list when there are more items) |
 | **Color** | 10 preset colors, any color from the color picker, or type a color code like `#3B82F6` |
 | **Icon** | A symbol on the folder (Downloads, Documents, Pictures, Music, Videos, Code, Work, Games, Cloud, Home, Star, Heart), or **your own icon** (.ico, .png, .jpg or an .exe's icon) |
 | **Width** | How many columns wide the popup is |
@@ -44,6 +45,7 @@ Exit Stacks from its tray icon, put the new exe in the same folder, run it once,
 - **Click a file** to open it. **Click a subfolder** to browse into it (◀ arrow, Backspace, or mouse back button to go back). **Ctrl+click** opens a folder in File Explorer.
 - **Drag** items out into other apps, emails or folders.
 - **Right-click** an item: Open, Show in File Explorer, Copy path.
+- Click **•••** in the popup (or right-click an empty spot) to switch **Sort by** and **View content as** right there, like the Mac's Dock folder menu.
 - **Arrow keys + Enter** work. **Win+&lt;number&gt;** opens the Stack at that taskbar position.
 - The **tray icon** lists all your Stacks, so you can open them from there too.
 - Photos, videos and PDFs show thumbnails. Follows light/dark mode, with Windows 11 rounded corners.
