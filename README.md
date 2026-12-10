@@ -6,16 +6,22 @@ Stacks runs quietly in the **hidden icons (^) next to the clock**, where you man
 
 ## Install
 
-1. Go to **[Releases](../../releases/latest)** and download `Stacks-v2.1.x.exe` (about 100 KB). The version number is in the file name, the Settings title bar and the tray menu.
-2. Double-click it and choose **Yes** to install. Stacks copies itself to `%LocalAppData%\Programs\Stacks` so it stays fast, even if you downloaded it into OneDrive.
-3. If Windows shows a warning first: *"Windows protected your PC"* appears because the app isn't code-signed. Click **More info → Run anyway**.
-4. Add a folder in any of these ways:
+1. Go to **[Releases](../../releases/latest)** and download **`Stacks-Setup-v2.2.x.exe`**.
+2. Run it. It installs Stacks for your user account (no admin rights needed) into `%LocalAppData%\Programs\Stacks`, adds it to the Start menu, and lists it under *Settings → Apps → Installed apps* so you can uninstall it like any program. You can choose whether Stacks starts with Windows and whether to add **Make a Stack** to the folder right-click menu.
+   - Because the app isn't code-signed, Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+3. Add a folder in any of these ways:
    - In Settings, click **Add Stack…**
-   - **Drag folders** onto the Settings window (or onto the exe)
+   - **Drag folders** onto the Settings window
    - **Right-click a folder** in File Explorer → *Show more options* → **Make a Stack**
 
    A shortcut for the new Stack appears on your desktop.
-5. Drag that shortcut onto the taskbar, then delete the desktop copy.
+4. Drag that shortcut onto the taskbar, then delete the desktop copy.
+
+A portable `Stacks-v2.2.x-portable.exe` (no installer) is also on the Releases page.
+
+### Antivirus warnings
+
+Stacks isn't code-signed, so behavior-based antivirus (for example Bitdefender's Advanced Threat Defense) may block it. If you trust it, add `%LocalAppData%\Programs\Stacks\Stacks.exe` as an exception, and consider reporting the false positive to your antivirus vendor.
 
 ## Per-Stack settings
 
@@ -38,7 +44,7 @@ Changes apply right away. Color and icon changes also update the pinned taskbar 
 
 ## Updating
 
-Download the new version and double-click it, then choose **Yes** to install. It replaces the old version, and your Stacks, settings and pinned shortcuts carry over.
+Download the new `Stacks-Setup` and run it. It closes the running Stacks, replaces it, and your Stacks, settings and pinned shortcuts carry over.
 
 ## Using it
 

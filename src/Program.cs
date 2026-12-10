@@ -3,8 +3,6 @@
 // shortcuts start a tiny second copy that just tells the running one which Stack to show.
 
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -22,26 +20,13 @@ namespace Stacks
 
             string cmd = ParseArgs(args);
 
-            // Double-clicked a downloaded copy? Offer to install/update it in a fast local folder.
-            if (args.Length == 0 && !Installer.IsInstalledCopy())
-            {
-                DialogResult r = MessageBox.Show(
-                    "Install Stacks " + AppInfo.Version + " on this PC?\n\n" +
-                    "It will be copied to:\n" + Installer.InstallPath + "\n\n" +
-                    "Running from a local folder (not OneDrive or Downloads) keeps Stacks fast. " +
-                    "Your Stacks and pinned shortcuts move over automatically.\n\n" +
-                    "To update later, just download the new version and run it.",
-                    "Install Stacks", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                if (r == DialogResult.Cancel) return 0;
-                if (r == DialogResult.Yes && Installer.Install()) return 0;
-            }
-
             IntPtr hwnd = Ipc.FindResident();
             if (hwnd != IntPtr.Zero)
             {
                 Ipc.Send(hwnd, cmd);
                 return 0;
             }
+            if (cmd == "exit") return 0; // --quit with nothing running
 
             using (var mutex = new Mutex(false, "Local\\Stacks.Resident.v2"))
             {
@@ -78,6 +63,7 @@ namespace Stacks
                 string x = a[i];
                 if (Is(x, "--show") && i + 1 < a.Length) return "show|" + a[i + 1];
                 if (Is(x, "--tray")) return "tray";
+                if (Is(x, "--quit")) return "exit";
                 if (Is(x, "--settings")) return "settings";
                 if (Is(x, "--create")) return "add|" + (i + 1 < a.Length ? a[i + 1].Trim().TrimEnd('"') : "");
                 if (Is(x, "--sort") && i + 1 < a.Length) { date = Is(a[++i], "date"); continue; }
@@ -89,44 +75,5 @@ namespace Stacks
         }
 
         static bool Is(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
-    }
-
-    static class Installer
-    {
-        public static readonly string InstallDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Stacks");
-        public static readonly string InstallPath = Path.Combine(InstallDir, "Stacks.exe");
-
-        public static bool IsInstalledCopy()
-        {
-            try { return string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(InstallPath), StringComparison.OrdinalIgnoreCase); }
-            catch { return false; }
-        }
-
-        public static bool Install()
-        {
-            // Ask the running copy (if any) to quit so its file can be replaced.
-            IntPtr hwnd = Ipc.FindResident();
-            if (hwnd != IntPtr.Zero)
-            {
-                Ipc.Send(hwnd, "exit");
-                for (int i = 0; i < 50 && Ipc.FindResident() != IntPtr.Zero; i++) Thread.Sleep(100);
-            }
-            Exception last = null;
-            try { Directory.CreateDirectory(InstallDir); } catch (Exception ex) { last = ex; }
-            for (int i = 0; i < 20; i++)
-            {
-                try { File.Copy(Application.ExecutablePath, InstallPath, true); last = null; break; }
-                catch (Exception ex) { last = ex; Thread.Sleep(250); }
-            }
-            if (last != null)
-            {
-                MessageBox.Show("Could not install Stacks:\n" + last.Message + "\n\nStacks will run from where it is instead.",
-                    "Stacks", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-            try { Process.Start(InstallPath, "--settings"); } catch { return false; }
-            return true;
-        }
     }
 }

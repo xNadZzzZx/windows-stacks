@@ -1,4 +1,4 @@
-name: Build Stacks.exe
+name: Build Stacks
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      VERSION: 2.1.${{ github.run_number }}
+      VERSION: 2.2.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
 
@@ -24,19 +24,31 @@ jobs:
             -replace '2\.1\.0\.0', "$v.0" `
             -replace '2\.1\.0-dev', $v |
             Set-Content src/Version.cs -Encoding utf8
-          Select-String -Path src/Version.cs -Pattern 'Version'
 
-      - name: Compile with the .NET Framework compiler built into Windows
+      - name: Compile Stacks.exe with the .NET Framework compiler built into Windows
         shell: cmd
         run: >
           "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+
-          /out:Stacks-v%VERSION%.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
+          /out:Stacks.exe /win32manifest:Stacks.manifest /win32icon:Stacks.ico
           /r:System.Windows.Forms.dll /r:System.Drawing.dll src\*.cs
+
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          & $iscc /Q "/DAppVersion=$env:VERSION" installer\Stacks.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item Stacks.exe "dist\Stacks-v$env:VERSION-portable.exe"
+          Get-ChildItem dist
 
       - uses: actions/upload-artifact@v5
         with:
           name: Stacks-v${{ env.VERSION }}
-          path: Stacks-v${{ env.VERSION }}.exe
+          path: dist/*
 
       - name: Publish release
         shell: pwsh
@@ -44,5 +56,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:VERSION"
-          $notes = "Download **Stacks-$tag.exe** and put it somewhere permanent (e.g. C:\Tools\Stacks).`n`nUpdating? Exit the old Stacks from its tray icon, put the new file in the same folder, run it once, then delete the old exe. Your Stacks, settings and pinned shortcuts carry over."
-          gh release create $tag "Stacks-$tag.exe" --title "Stacks $tag" --notes $notes --latest
+          $notes = @"
+          **Download Stacks-Setup-$tag.exe** and run it. It installs Stacks for your user account (no admin needed), adds it to the Start menu and to Apps > Installed apps so you can uninstall it like any program.
+
+          Updating? Just run the new setup. Your Stacks, settings and pinned shortcuts carry over.
+
+          Stacks-$tag-portable.exe is the same program without an installer.
+          "@
+          gh release create $tag (Get-ChildItem dist\*.exe).FullName --title "Stacks $tag" --notes $notes --latest

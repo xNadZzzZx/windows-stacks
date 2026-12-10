@@ -24,15 +24,10 @@ namespace Stacks
         public TrayApp(string firstCommand)
         {
             Instance = this;
-            bool firstRun = !File.Exists(Config.FilePath);
             Config.Load();
-            if (firstRun) { Startup.Enabled = true; ExplorerMenu.Enabled = true; }
-            else
-            {
-                // refresh paths in case the exe was moved or replaced by a newer download
-                if (Startup.Enabled) Startup.Enabled = true;
-                if (ExplorerMenu.Enabled) ExplorerMenu.Enabled = true;
-            }
+            // Only touch settings the user turned on, and only if the program has moved.
+            Startup.RefreshPathIfEnabled();
+            ExplorerMenu.RefreshPathIfEnabled();
             try { Shortcuts.RepairTargets(); } catch { }
 
             invoker = new Control();
@@ -262,6 +257,22 @@ namespace Stacks
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string Name = "Stacks";
 
+        static string Wanted { get { return "\"" + Application.ExecutablePath + "\" --tray"; } }
+
+        public static void RefreshPathIfEnabled()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(Key))
+                {
+                    object v = k == null ? null : k.GetValue(Name);
+                    if (v == null || string.Equals(v as string, Wanted, StringComparison.OrdinalIgnoreCase)) return;
+                }
+                Enabled = true;
+            }
+            catch { }
+        }
+
         public static bool Enabled
         {
             get
@@ -279,7 +290,7 @@ namespace Stacks
                 {
                     using (var k = Registry.CurrentUser.CreateSubKey(Key))
                     {
-                        if (value) k.SetValue(Name, "\"" + Application.ExecutablePath + "\" --tray");
+                        if (value) k.SetValue(Name, Wanted);
                         else k.DeleteValue(Name, false);
                     }
                 }
@@ -292,6 +303,22 @@ namespace Stacks
     static class ExplorerMenu
     {
         const string Key = @"Software\Classes\Directory\shell\MakeStack";
+
+        static string Wanted { get { return "\"" + Application.ExecutablePath + "\" --create \"%1\""; } }
+
+        public static void RefreshPathIfEnabled()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(Key + @"\command"))
+                {
+                    if (k == null) return;
+                    if (string.Equals(k.GetValue("") as string, Wanted, StringComparison.OrdinalIgnoreCase)) return;
+                }
+                Enabled = true;
+            }
+            catch { }
+        }
 
         public static bool Enabled
         {
@@ -313,7 +340,7 @@ namespace Stacks
                             k.SetValue("Icon", "\"" + exe + "\",0");
                         }
                         using (var k = Registry.CurrentUser.CreateSubKey(Key + @"\command"))
-                            k.SetValue("", "\"" + exe + "\" --create \"%1\"");
+                            k.SetValue("", Wanted);
                     }
                     else Registry.CurrentUser.DeleteSubKeyTree(Key, false);
                 }
