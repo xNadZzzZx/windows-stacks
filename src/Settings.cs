@@ -27,7 +27,7 @@ namespace Stacks
 
         static readonly int[] IconSizes = { 32, 48, 64, 96, 128 };
         static readonly string[] ViewKeys = { "grid", "list", "auto" };
-        static readonly string[] FolderClickKeys = { "browse", "popup", "explorer" };
+        static readonly string[] FolderClickKeys = { "popup", "browse", "explorer" };
 
         public void SelectStack(string id)
         {
@@ -237,7 +237,7 @@ namespace Stacks
             MakeLabel(editor, "Folders", 0, 395);
             folderClickBox = new ComboBox();
             folderClickBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            folderClickBox.Items.AddRange(new object[] { "Open inside the same popup", "Open in a new popup", "Open in File Explorer" });
+            folderClickBox.Items.AddRange(new object[] { "Open in a new popup to the right", "Open inside the same popup", "Open in File Explorer" });
             folderClickBox.Bounds = R(L, 391, 220, 24);
             folderClickBox.SelectedIndexChanged += delegate
             {
@@ -420,7 +420,7 @@ namespace Stacks
             for (int i = 0; i < IconSizes.Length; i++) if (Math.Abs(IconSizes[i] - c.IconSize) < Math.Abs(IconSizes[idx] - c.IconSize)) idx = i;
             iconSizeBox.SelectedIndex = idx;
             viewBox.SelectedIndex = Math.Max(0, Array.IndexOf(ViewKeys, c.View ?? "grid"));
-            folderClickBox.SelectedIndex = Math.Max(0, Array.IndexOf(FolderClickKeys, c.FolderClick ?? "browse"));
+            folderClickBox.SelectedIndex = Math.Max(0, Array.IndexOf(FolderClickKeys, c.FolderClick ?? "popup"));
             preview.Value = c;
             UpdateSwatches(c.Color);
             hexBox.Text = Hex(c.Color);

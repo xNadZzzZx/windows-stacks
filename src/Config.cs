@@ -18,7 +18,7 @@ namespace Stacks
         public bool Shrink = true;   // shrink the popup when there are only a few items
         public int IconSize = 64;    // 48 / 64 / 96
         public string View = "grid"; // grid / list / auto
-        public string FolderClick = "browse"; // browse (inside this popup) / popup (new popup) / explorer
+        public string FolderClick = "popup"; // popup (new popup to the right) / browse (inside this popup) / explorer
         public string IconFile;      // generated colored folder .ico used by the shortcuts
         public string Emblem = "";   // symbol drawn on the folder (see FolderArt.Emblems)
         public string CustomImage;   // the user's own icon, saved as a PNG in the icons folder
@@ -48,6 +48,7 @@ namespace Stacks
 
         public static List<StackConfig> Stacks = new List<StackConfig>();
         public static bool Welcomed;
+        static int defaultsVersion;
 
         public static void Load()
         {
@@ -76,6 +77,7 @@ namespace Stacks
                 if (cur == null)
                 {
                     if (k == "welcomed") Welcomed = v == "1";
+                    if (k == "defaults") defaultsVersion = ParseInt(v, 0);
                     continue;
                 }
                 switch (k)
@@ -89,7 +91,7 @@ namespace Stacks
                     case "shrink": cur.Shrink = v != "0"; break;
                     case "iconsize": cur.IconSize = Clamp(ParseInt(v, 64), 32, 128); break;
                     case "iconfile": cur.IconFile = v; break;
-                    case "folderclick": cur.FolderClick = (v == "popup" || v == "explorer") ? v : "browse"; break;
+                    case "folderclick": cur.FolderClick = (v == "browse" || v == "explorer") ? v : "popup"; break;
                     case "view": cur.View = (v == "list" || v == "auto") ? v : "grid"; break;
                     case "emblem": cur.Emblem = v; break;
                     case "customimage": cur.CustomImage = v; break;
@@ -97,6 +99,13 @@ namespace Stacks
             }
             Stacks.RemoveAll(delegate (StackConfig c) { return string.IsNullOrEmpty(c.Id) || string.IsNullOrEmpty(c.Folder); });
             foreach (StackConfig c in Stacks) if (string.IsNullOrEmpty(c.Name)) c.Name = Util.DisplayName(c.Folder);
+            if (defaultsVersion < 2)
+            {
+                // v2.2.11: folders now open in a new popup to the right by default
+                foreach (StackConfig c in Stacks) c.FolderClick = "popup";
+                defaultsVersion = 2;
+                Save();
+            }
         }
 
         public static void Save()
@@ -108,6 +117,7 @@ namespace Stacks
                 sb.AppendLine("; Stacks settings. Edit with Stacks > Settings.");
                 sb.AppendLine("[general]");
                 sb.AppendLine("welcomed=" + (Welcomed ? "1" : "0"));
+                sb.AppendLine("defaults=" + defaultsVersion);
                 foreach (StackConfig c in Stacks)
                 {
                     sb.AppendLine();

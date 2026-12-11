@@ -71,7 +71,7 @@ namespace Stacks
         public readonly StackConfig Config;
         public bool ClosedByDeactivate;
         readonly Theme theme = Theme.Current();
-        readonly Color hoverColor;
+        readonly Color hoverColor, openColor;
         readonly Stack<string> history = new Stack<string>();
         string currentDir;
         List<StackItem> items = new List<StackItem>();
@@ -117,6 +117,7 @@ namespace Stacks
             parentPopup = parent;
             if (parent != null) origin = parent.origin ?? parent.Config;
             hoverColor = FolderArt.Blend(theme.Hover, cfg.Color, 0.22f);
+            openColor = FolderArt.Blend(theme.Hover, cfg.Color, 0.50f);
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -196,57 +197,67 @@ namespace Stacks
                 // Safety net in case we never got focus: close once the user moves on to another window.
                 if (everActivated || SuppressClose || closing) return;
                 IntPtr fg = Native.GetForegroundWindow();
-                if (fg != Handle && fg != foregroundAtStart && !ChildIs(fg)) FocusLost();
+                if (fg != foregroundAtStart && !InChain(fg)) Root.CheckFocusSoon();
             };
             focusTimer.Start();
         }
 
         protected override void OnActivated(EventArgs e) { base.OnActivated(e); everActivated = true; }
 
+        // All open popups (the Stack and the folders opened from it) count as one: they stay open
+        // while you click between them, and close together when you click anywhere else.
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (SuppressClose || closing) return;
-            if (ChildAlive) return; // focus moved to a popup we opened
-            FocusLost();
+            if (closing) return;
+            Root.CheckFocusSoon();
         }
 
         bool ChildAlive { get { return childPopup != null && !childPopup.IsDisposed && !childPopup.closing; } }
-        bool ChildIs(IntPtr hwnd) { return ChildAlive && childPopup.Handle == hwnd; }
 
         StackForm Root { get { StackForm f = this; while (f.parentPopup != null) f = f.parentPopup; return f; } }
+
+        // The row of popups from the first one to the newest.
+        List<StackForm> Chain()
+        {
+            var list = new List<StackForm>();
+            StackForm f = Root;
+            while (f != null && !f.IsDisposed && !f.closing)
+            {
+                list.Add(f);
+                f = f.ChildAlive ? f.childPopup : null;
+            }
+            return list;
+        }
+
+        bool InChain(IntPtr hwnd)
+        {
+            foreach (StackForm f in Chain()) if (f.IsHandleCreated && f.Handle == hwnd) return true;
+            return false;
+        }
+
+        bool AnySuppressed()
+        {
+            foreach (StackForm f in Chain()) if (f.SuppressClose) return true;
+            return false;
+        }
 
         // Close this popup and every popup it came from (after opening a file, etc.).
         void CloseAll() { Root.CloseNow(); }
 
-        // The user clicked somewhere else. A nested popup closes; its parent stays only if it got the click.
-        void FocusLost()
-        {
-            if (closing) return;
-            if (parentPopup != null)
-            {
-                StackForm p = parentPopup;
-                CloseNow();
-                p.CheckFocusSoon();
-            }
-            else
-            {
-                ClosedByDeactivate = true;
-                CloseNow();
-            }
-        }
-
+        // Called on the first popup: if focus has left all the popups, close them all.
         void CheckFocusSoon()
         {
             if (closing) return;
             var t = new System.Windows.Forms.Timer();
-            t.Interval = 80;
+            t.Interval = 100;
             t.Tick += delegate
             {
                 t.Stop(); t.Dispose();
-                if (closing || SuppressClose) return;
-                IntPtr fg = Native.GetForegroundWindow();
-                if (fg != Handle && !ChildIs(fg)) FocusLost();
+                if (closing || AnySuppressed()) return;
+                if (InChain(Native.GetForegroundWindow())) return;
+                ClosedByDeactivate = true;
+                CloseNow();
             };
             t.Start();
         }
@@ -263,14 +274,23 @@ namespace Stacks
             Close();
         }
 
+        string openedPath; // folder whose popup is open to the right (shown highlighted)
+
         void OpenChild(string folder)
         {
-            if (ChildAlive) childPopup.CloseNow();
+            if (ChildAlive) childPopup.CloseNow(); // picking another folder replaces the popups after this one
+            openedPath = folder;
+            Invalidate();
             var child = new StackForm(Config.CloneFor(folder), Cursor.Position, this);
             childPopup = child;
             child.FormClosed += delegate
             {
-                if (childPopup == child) childPopup = null;
+                if (childPopup == child)
+                {
+                    childPopup = null;
+                    openedPath = null;
+                    if (!closing && !IsDisposed) Invalidate();
+                }
                 child.Dispose();
             };
             child.Show();
@@ -400,8 +420,19 @@ namespace Stacks
                 // open next to the popup we came from, bottoms aligned
                 Rectangle pb = parentPopup.Bounds;
                 x = pb.Right + gap;
-                if (x + w > work.Right - gap) x = pb.Left - gap - w;
-                if (x < work.Left + gap) x = pb.Left + S(48);
+                int overflow = x + w - (work.Right - gap);
+                if (overflow > 0)
+                {
+                    // slide the whole row of popups left to make room, as far as the screen allows
+                    List<StackForm> row = parentPopup.Chain();
+                    int room = row.Count > 0 ? row[0].Left - (work.Left + gap) : 0;
+                    int shift = Math.Min(overflow, Math.Max(0, room));
+                    if (shift > 0)
+                    {
+                        foreach (StackForm f in row) if (f != this) f.Left -= shift;
+                        x -= shift;
+                    }
+                }
                 y = pb.Bottom - h;
             }
             else switch (edge)
@@ -565,10 +596,11 @@ namespace Stacks
                 if (c.Bottom < header || c.Top > H) continue;
                 StackItem it = items[i];
 
-                if (i == hot)
+                bool open = IsOpened(it);
+                if (i == hot || open)
                 {
                     Rectangle hr = Rectangle.Inflate(c, -S(3), -S(2));
-                    using (var br = new SolidBrush(hoverColor)) using (var p = RoundRect(hr, S(8))) g.FillPath(br, p);
+                    using (var br = new SolidBrush(open ? openColor : hoverColor)) using (var p = RoundRect(hr, S(8))) g.FillPath(br, p);
                 }
 
                 Rectangle iconBox = new Rectangle(c.X + (c.Width - iconSize) / 2, c.Y + S(8), iconSize, iconSize);
@@ -590,10 +622,11 @@ namespace Stacks
                 if (c.Bottom < header || c.Top > H) continue;
                 StackItem it = items[i];
 
-                if (i == hot)
+                bool open = IsOpened(it);
+                if (i == hot || open)
                 {
                     Rectangle hr = Rectangle.Inflate(c, 0, -S(1));
-                    using (var br = new SolidBrush(hoverColor)) using (var p = RoundRect(hr, S(6))) g.FillPath(br, p);
+                    using (var br = new SolidBrush(open ? openColor : hoverColor)) using (var p = RoundRect(hr, S(6))) g.FillPath(br, p);
                 }
 
                 Rectangle iconBox = new Rectangle(c.X + S(8), c.Y + (c.Height - listIcon) / 2, listIcon, listIcon);
@@ -616,6 +649,11 @@ namespace Stacks
                 Rectangle nr = new Rectangle(nx, c.Y, Math.Max(10, mr.Left - nx - S(10)), c.Height);
                 TextRenderer.DrawText(g, it.Name, itemFont, nr, theme.Text, nameFlags);
             }
+        }
+
+        bool IsOpened(StackItem it)
+        {
+            return openedPath != null && ChildAlive && string.Equals(it.Path, openedPath, StringComparison.OrdinalIgnoreCase);
         }
 
         void DrawIcon(Graphics g, StackItem it, Rectangle box, bool bottomAlign)
@@ -840,7 +878,7 @@ namespace Stacks
             catch { }
             finally { SuppressClose = false; }
             if (result != DragDropEffects.None) CloseAll();
-            else if (Native.GetForegroundWindow() != Handle) FocusLost();
+            else Root.CheckFocusSoon();
         }
 
         void ShowContextMenu(StackItem it, Point at)
@@ -961,8 +999,7 @@ namespace Stacks
                 {
                     t.Stop(); t.Dispose();
                     SuppressClose = false;
-                    IntPtr fg = Native.GetForegroundWindow();
-                    if (!closing && fg != Handle && !ChildIs(fg)) FocusLost();
+                    if (!closing) Root.CheckFocusSoon();
                 };
                 t.Start();
             };
