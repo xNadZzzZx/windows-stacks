@@ -16,7 +16,7 @@ namespace Stacks
         readonly RadioButton sortName, sortDate;
         readonly Swatch[] swatches;
         readonly NumericUpDown colsBox, rowsBox;
-        readonly CheckBox shrinkBox, startupBox, menuBox;
+        readonly CheckBox shrinkBox, startupBox, menuBox, hoverBox;
         readonly ComboBox iconSizeBox, emblemBox, viewBox, folderClickBox;
         readonly Button ownIconBtn, folderIconBtn;
         readonly FolderPreview preview;
@@ -238,14 +238,20 @@ namespace Stacks
             folderClickBox = new ComboBox();
             folderClickBox.DropDownStyle = ComboBoxStyle.DropDownList;
             folderClickBox.Items.AddRange(new object[] { "Open in a new popup to the right", "Open inside the same popup", "Open in File Explorer" });
-            folderClickBox.Bounds = R(L, 391, 220, 24);
+            folderClickBox.Bounds = R(L, 391, 214, 24);
             folderClickBox.SelectedIndexChanged += delegate
             {
                 if (loading || Current == null || folderClickBox.SelectedIndex < 0) return;
                 Current.FolderClick = FolderClickKeys[folderClickBox.SelectedIndex];
+                hoverBox.Enabled = Current.FolderClick == "popup";
                 Changed(false);
             };
             editor.Controls.Add(folderClickBox);
+            hoverBox = new CheckBox();
+            hoverBox.Text = "Open on hover";
+            hoverBox.Bounds = R(L + 222, 392, 116, 22);
+            hoverBox.CheckedChanged += delegate { if (!loading && Current != null) { Current.HoverOpen = hoverBox.Checked; Changed(false); } };
+            editor.Controls.Add(hoverBox);
 
             previewBtn = MakeButton(editor, "Preview popup", L, 430, 124, 30);
             previewBtn.Click += delegate { if (Current != null) TrayApp.Instance.ShowStack(Current.Id); };
@@ -421,6 +427,8 @@ namespace Stacks
             iconSizeBox.SelectedIndex = idx;
             viewBox.SelectedIndex = Math.Max(0, Array.IndexOf(ViewKeys, c.View ?? "grid"));
             folderClickBox.SelectedIndex = Math.Max(0, Array.IndexOf(FolderClickKeys, c.FolderClick ?? "popup"));
+            hoverBox.Checked = c.HoverOpen;
+            hoverBox.Enabled = c.FolderClick == "popup";
             preview.Value = c;
             UpdateSwatches(c.Color);
             hexBox.Text = Hex(c.Color);

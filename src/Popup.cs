@@ -187,8 +187,11 @@ namespace Stacks
         {
             base.OnShown(e);
             foregroundAtStart = Native.GetForegroundWindow();
-            Activate();
-            Native.SetForegroundWindow(Handle);
+            if (!noActivate)
+            {
+                Activate();
+                Native.SetForegroundWindow(Handle);
+            }
 
             focusTimer = new System.Windows.Forms.Timer();
             focusTimer.Interval = 250;
@@ -275,9 +278,19 @@ namespace Stacks
         }
 
         string openedPath; // folder whose popup is open to the right (shown highlighted)
+        bool noActivate;   // opened by hovering: don't take focus from the popup the mouse came from
 
-        void OpenChild(StackItem it)
+        protected override bool ShowWithoutActivation { get { return noActivate; } }
+
+        void OpenChild(StackItem it) { OpenChild(it, true); }
+
+        void OpenChild(StackItem it, bool activate)
         {
+            if (IsOpened(it))
+            {
+                if (activate) { childPopup.Activate(); Native.SetForegroundWindow(childPopup.Handle); }
+                return;
+            }
             string folder = it.Path;
             if (ChildAlive) childPopup.CloseNow(); // picking another folder replaces the popups after this one
             openedPath = folder;
@@ -288,6 +301,7 @@ namespace Stacks
             Rectangle cell = idx >= 0 ? CellRect(idx) : new Rectangle(0, header, ClientSize.Width, 0);
             Point rowTop = PointToScreen(new Point(cell.Right, cell.Top));
             var child = new StackForm(Config.CloneFor(folder), rowTop, this);
+            child.noActivate = !activate;
             childPopup = child;
             child.FormClosed += delegate
             {
@@ -300,6 +314,32 @@ namespace Stacks
                 child.Dispose();
             };
             child.Show();
+        }
+
+        // ---------------------------------------------------------- hover to open folders (like a Mac)
+        System.Windows.Forms.Timer hoverTimer;
+        bool HoverEnabled { get { return Config.FolderClick == "popup" && Config.HoverOpen; } }
+
+        void RestartHover()
+        {
+            if (hoverTimer == null)
+            {
+                hoverTimer = new System.Windows.Forms.Timer();
+                hoverTimer.Interval = 350;
+                hoverTimer.Tick += delegate { hoverTimer.Stop(); HoverTick(); };
+            }
+            hoverTimer.Stop();
+            if (HoverEnabled && hot >= 0 && hot < items.Count && items[hot].IsDir) hoverTimer.Start();
+        }
+
+        void HoverTick()
+        {
+            if (closing || IsDisposed || AnySuppressed() || dragStarted || MouseButtons != MouseButtons.None) return;
+            if (!HoverEnabled || hot < 0 || hot >= items.Count) return;
+            StackItem it = items[hot];
+            if (!it.IsDir) return;
+            if (HitItem(PointToClient(Cursor.Position)) != hot) return; // the mouse has moved on
+            OpenChild(it, false);
         }
 
         // ---------------------------------------------------------- resizing (drag any edge or the corner)
@@ -702,9 +742,11 @@ namespace Stacks
 
             int h = HitItem(e.Location);
             bool hb = backRect.Contains(e.Location), hl = linkRect.Contains(e.Location), hm = menuRect.Contains(e.Location);
-            if (h != hot || hb != hotBack || hl != hotLink || hm != hotMenu)
+            bool hotChanged = h != hot;
+            if (hotChanged || hb != hotBack || hl != hotLink || hm != hotMenu)
             {
                 hot = h; hotBack = hb; hotLink = hl; hotMenu = hm;
+                if (hotChanged) RestartHover();
                 Cursor = (hb || hl || hm) ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
@@ -714,6 +756,7 @@ namespace Stacks
         {
             base.OnMouseLeave(e);
             hot = -1; hotBack = false; hotLink = false; hotMenu = false;
+            if (hoverTimer != null) hoverTimer.Stop();
             Invalidate();
         }
 
@@ -955,6 +998,8 @@ namespace Stacks
             MenuCheck(menu, "Inside this popup", Config.FolderClick == "browse", delegate { Config.FolderClick = "browse"; ApplyViewChange(); });
             MenuCheck(menu, "In a new popup", Config.FolderClick == "popup", delegate { Config.FolderClick = "popup"; ApplyViewChange(); });
             MenuCheck(menu, "In File Explorer", Config.FolderClick == "explorer", delegate { Config.FolderClick = "explorer"; ApplyViewChange(); });
+            if (Config.FolderClick == "popup")
+                MenuCheck(menu, "Open folders on hover (no click)", Config.HoverOpen, delegate { Config.HoverOpen = !Config.HoverOpen; ApplyViewChange(); });
             menu.Items.Add(new ToolStripSeparator());
             string id = Config.Id;
             opts.Click += delegate { CloseAll(); TrayApp.Instance.OpenSettings(); TrayApp.Instance.SelectInSettings(id); };
@@ -990,6 +1035,7 @@ namespace Stacks
                 origin.SortByDate = Config.SortByDate;
                 origin.View = Config.View;
                 origin.FolderClick = Config.FolderClick;
+                origin.HoverOpen = Config.HoverOpen;
             }
             global::Stacks.Config.Save();
             Navigate(currentDir, false); // reload with the new sort order / view
@@ -1018,6 +1064,7 @@ namespace Stacks
             if (disposing)
             {
                 foreach (var it in items) if (it.Icon != null) it.Icon.Dispose();
+                if (hoverTimer != null) hoverTimer.Dispose();
                 titleFont.Dispose(); itemFont.Dispose(); metaFont.Dispose(); linkFont.Dispose(); linkFontHover.Dispose(); backFont.Dispose();
                 if (focusTimer != null) focusTimer.Dispose();
             }
