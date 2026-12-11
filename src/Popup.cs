@@ -276,12 +276,18 @@ namespace Stacks
 
         string openedPath; // folder whose popup is open to the right (shown highlighted)
 
-        void OpenChild(string folder)
+        void OpenChild(StackItem it)
         {
+            string folder = it.Path;
             if (ChildAlive) childPopup.CloseNow(); // picking another folder replaces the popups after this one
             openedPath = folder;
+            EnsureVisible(items.IndexOf(it));
             Invalidate();
-            var child = new StackForm(Config.CloneFor(folder), Cursor.Position, this);
+            // the new popup lines up with the row that was clicked
+            int idx = items.IndexOf(it);
+            Rectangle cell = idx >= 0 ? CellRect(idx) : new Rectangle(0, header, ClientSize.Width, 0);
+            Point rowTop = PointToScreen(new Point(cell.Right, cell.Top));
+            var child = new StackForm(Config.CloneFor(folder), rowTop, this);
             childPopup = child;
             child.FormClosed += delegate
             {
@@ -433,7 +439,8 @@ namespace Stacks
                         x -= shift;
                     }
                 }
-                y = pb.Bottom - h;
+                // first row of the new popup level with the clicked folder (moved up if it would run off the screen)
+                y = anchor.Y - header - pad / 2;
             }
             else switch (edge)
             {
@@ -838,7 +845,7 @@ namespace Stacks
             {
                 switch (Config.FolderClick)
                 {
-                    case "popup": OpenChild(it.Path); return;
+                    case "popup": OpenChild(it); return;
                     case "explorer": OpenInExplorer(it.Path); return;
                     default: Navigate(it.Path, true); return;
                 }

@@ -36,7 +36,7 @@ Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack 
 | **Icon** | A symbol on the folder (Downloads, Documents, Pictures, Music, Videos, Code, Work, Games, Cloud, Home, Star, Heart), or **your own icon** (.ico, .png, .jpg or an .exe's icon) |
 | **Width** | How many columns wide the popup is |
 | **Height** | How many rows tall before it scrolls |
-| **Folders** | Clicking a folder opens it **in a new popup to the right** (default). Earlier popups stay open, so you can go back and pick another folder. Or open folders inside the same popup, or in File Explorer |
+| **Folders** | Clicking a folder opens it **in a new popup to the right**, level with the folder you clicked (default). Earlier popups stay open, so you can go back and pick another folder. Or open folders inside the same popup, or in File Explorer |
 | **Shrink** | Make the popup smaller when the folder only has a few items |
 | **Icon size** | Tiny to extra large. You can also hold **Ctrl** and scroll (or press **Ctrl +** / **Ctrl −**) in the popup |
 
