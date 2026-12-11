@@ -142,8 +142,7 @@ namespace Stacks
             cellW = gridCellW;
             cellH = gridCellH;
             metaFont = new Font("Segoe UI", 8.25f);
-            rowH = Math.Max(S(34), itemFont.Height + S(14));
-            listIcon = S(24);
+            SetListMetrics(cfg.IconSize);
 
             anchor = anchorPoint;
             Screen scr = Screen.FromPoint(anchor);
@@ -451,7 +450,7 @@ namespace Stacks
         // ---------------------------------------------------------- icons (loaded in background)
         void StartIconLoad(List<StackItem> list, int gen)
         {
-            int size = listMode ? S(32) : iconSize;
+            int size = listMode ? listIcon + S(8) : iconSize;
             var t = new Thread(delegate ()
             {
                 foreach (StackItem it in list)
@@ -703,9 +702,50 @@ namespace Stacks
             else if (e.Button == MouseButtons.XButton1) GoBack();
         }
 
+        // ---------------------------------------------------------- icon size (Ctrl + wheel, Ctrl +/-, ••• menu)
+        static readonly int[] ZoomSteps = { 32, 40, 48, 56, 64, 80, 96, 112, 128 };
+
+        void SetListMetrics(int logicalIconSize)
+        {
+            listIcon = S(Math.Max(16, Math.Min(48, logicalIconSize * 3 / 8)));
+            rowH = Math.Max(listIcon + S(10), itemFont.Height + S(14));
+        }
+
+        void ZoomStep(int dir)
+        {
+            int cur = Config.IconSize, next = cur;
+            if (dir > 0) { foreach (int z in ZoomSteps) if (z > cur) { next = z; break; } }
+            else { for (int i = ZoomSteps.Length - 1; i >= 0; i--) if (ZoomSteps[i] < cur) { next = ZoomSteps[i]; break; } }
+            if (next != cur) SetIconSize(next);
+        }
+
+        void SetIconSize(int logical)
+        {
+            logical = global::Stacks.Config.Clamp(logical, 32, 128);
+            Config.IconSize = logical;
+            if (origin != null) origin.IconSize = logical;
+            global::Stacks.Config.Save();
+
+            iconSize = S(logical);
+            gridCellW = iconSize + S(40);
+            gridCellH = S(8) + iconSize + S(6) + itemFont.Height * 2 + S(10);
+            SetListMetrics(logical);
+            cellH = listMode ? rowH : gridCellH;
+            if (!listMode) cellW = gridCellW;
+
+            // reload icons at the new size; the window keeps its size and the grid reflows
+            generation++;
+            foreach (StackItem it in items) if (it.Icon != null) { it.Icon.Dispose(); it.Icon = null; }
+            OnResize(EventArgs.Empty);
+            EnsureVisible(hot);
+            Invalidate();
+            StartIconLoad(items, generation);
+        }
+
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
+            if ((ModifierKeys & Keys.Control) != 0) { ZoomStep(e.Delta > 0 ? 1 : -1); return; } // Ctrl+wheel = icon size
             int old = scrollY;
             int step = listMode ? cellH * 3 : cellH / 2;
             scrollY = Math.Max(0, Math.Min(MaxScroll, scrollY - e.Delta * step / 120));
@@ -732,6 +772,12 @@ namespace Stacks
                 case Keys.Up: MoveHot(-cols); return true;
                 case Keys.Down: MoveHot(cols); return true;
                 case Keys.Enter: if (hot >= 0) OpenItem(items[hot], false); return true;
+                case Keys.Control | Keys.Oemplus:
+                case Keys.Control | Keys.Add: ZoomStep(1); return true;
+                case Keys.Control | Keys.OemMinus:
+                case Keys.Control | Keys.Subtract: ZoomStep(-1); return true;
+                case Keys.Control | Keys.D0:
+                case Keys.Control | Keys.NumPad0: SetIconSize(64); return true;
                 case Keys.Control | Keys.Enter: if (hot >= 0) OpenItem(items[hot], true); return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -832,6 +878,25 @@ namespace Stacks
             MenuHeader(menu, "Sort by");
             MenuCheck(menu, "Name", !Config.SortByDate, delegate { Config.SortByDate = false; ApplyViewChange(); });
             MenuCheck(menu, "Date added (newest first)", Config.SortByDate, delegate { Config.SortByDate = true; ApplyViewChange(); });
+            menu.Items.Add(new ToolStripSeparator());
+            MenuHeader(menu, "Icon size");
+            int[] presets = { 48, 64, 96, 128 };
+            string[] names = { "Small", "Medium", "Large", "Extra large" };
+            for (int i = 0; i < presets.Length; i++)
+            {
+                int v = presets[i];
+                MenuCheck(menu, names[i], Config.IconSize == v, delegate { SetIconSize(v); });
+            }
+            var smaller = new ToolStripMenuItem("Smaller");
+            smaller.ShortcutKeyDisplayString = "Ctrl \u2212";
+            smaller.ForeColor = theme.Text;
+            smaller.Click += delegate { ZoomStep(-1); };
+            menu.Items.Add(smaller);
+            var larger = new ToolStripMenuItem("Larger");
+            larger.ShortcutKeyDisplayString = "Ctrl +";
+            larger.ForeColor = theme.Text;
+            larger.Click += delegate { ZoomStep(1); };
+            menu.Items.Add(larger);
             menu.Items.Add(new ToolStripSeparator());
             MenuHeader(menu, "View content as");
             MenuCheck(menu, "Grid", Config.View == "grid", delegate { Config.View = "grid"; ApplyViewChange(); });

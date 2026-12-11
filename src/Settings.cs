@@ -25,7 +25,7 @@ namespace Stacks
         readonly Font smallFont;
         bool loading;
 
-        static readonly int[] IconSizes = { 48, 64, 96 };
+        static readonly int[] IconSizes = { 32, 48, 64, 96, 128 };
         static readonly string[] ViewKeys = { "grid", "list", "auto" };
         static readonly string[] FolderClickKeys = { "browse", "popup", "explorer" };
 
@@ -222,7 +222,7 @@ namespace Stacks
             MakeLabel(editor, "Icon size", 0, 361);
             iconSizeBox = new ComboBox();
             iconSizeBox.DropDownStyle = ComboBoxStyle.DropDownList;
-            iconSizeBox.Items.AddRange(new object[] { "Small", "Medium", "Large" });
+            iconSizeBox.Items.AddRange(new object[] { "Tiny", "Small", "Medium", "Large", "Extra large" });
             iconSizeBox.Bounds = R(L, 357, 120, 24);
             iconSizeBox.SelectedIndexChanged += delegate
             {
@@ -231,6 +231,8 @@ namespace Stacks
                 Changed(false);
             };
             editor.Controls.Add(iconSizeBox);
+            var zoomHint = MakeLabel(editor, "or Ctrl + mouse wheel in the popup", L + 128, 361);
+            zoomHint.ForeColor = SystemColors.GrayText;
 
             MakeLabel(editor, "Folders", 0, 395);
             folderClickBox = new ComboBox();

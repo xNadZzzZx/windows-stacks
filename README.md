@@ -38,7 +38,7 @@ Open Settings from the tray icon (or by running `Stacks.exe` again). Each Stack 
 | **Height** | How many rows tall before it scrolls |
 | **Folders** | Clicking a folder opens it inside the same popup, **in a new popup next to it** (like nested Stacks on a Mac), or in File Explorer |
 | **Shrink** | Make the popup smaller when the folder only has a few items |
-| **Icon size** | Small, medium or large icons in the grid |
+| **Icon size** | Tiny to extra large. You can also hold **Ctrl** and scroll (or press **Ctrl +** / **Ctrl −**) in the popup |
 
 Changes apply right away. Color and icon changes also update the pinned taskbar icon.
 
