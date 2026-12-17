@@ -56,6 +56,22 @@ Filename: "{app}\Stacks.exe"; Parameters: "--quit"; Flags: runhidden skipifdoesn
 
 ; Also remove the startup entry and "Make a Stack" menu if they were turned on from Settings
 [Code]
+// Stacks lives in the tray (no normal window), so Windows can't ask it to close.
+// Before copying files, ask the installed copy to quit itself, then wait for it.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  Exe: String;
+begin
+  Result := '';
+  Exe := ExpandConstant('{app}\Stacks.exe');
+  if FileExists(Exe) then
+  begin
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(2000);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
